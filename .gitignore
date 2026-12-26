@@ -1,0 +1,20 @@
+# Node
+node_modules/
+*.tsbuildinfo
+
+# TypeScript 产物
+dist/
+
+# rva 本地产物
+output/
+*.wav
+*.mp3
+*.pcm
+!**/samples/*.wav
+voice.log
+
+# 系统
+.DS_Store
+
+# 本地临时文件(审查报告等)
+tmp/

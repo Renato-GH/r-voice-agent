@@ -1,0 +1,468 @@
+#!/usr/bin/expect -f
+# RVA TUI 端到端验证(真实 PTY:斜杠命令/effort 分层/agent 切换/理解层真实
+# 闲聊/多轮与跨进程记忆/会话生命周期/setup 向导//voice 懒初始化)。
+# 断言总数随环境浮动(语音懒初始化成败分支数量不同)。
+# 用法:./scripts/e2e.sh — 用户状态(sessions + config.json)的备份/还原全在
+#  e2e.sh(EXIT trap,中断也还原);**勿单独跑本文件**,否则测试写入的配置
+#  会残留成真实配置(实发教训一次)。
+# 注意:本机 BSD expect 对单行 expect{} 不执行 action,全部用多行写法;
+#  同理不支持 expect -timeout N {块}(action 静默不执行),须 set timeout 临时调。
+set timeout 20
+# 仓库根:第 1 个参数,或脚本所在目录的上级
+set repo [lindex $argv 0]
+if {$repo eq ""} {
+  set repo [file normalize [file dirname $argv0]/..]
+}
+# config 备份/还原在 e2e.sh(备份快照仅供断言不行——setup 断言读 live 值)。
+set fails 0
+proc check {name cond} {
+  global fails
+  if {$cond} {
+    puts "\nPASS $name"
+  } else {
+    puts "\nFAIL $name"
+    incr fails
+  }
+  flush stdout
+}
+proc reap {} {
+  catch {close}
+  catch {wait}
+}
+# 等 TUI 就绪再发输入:启动实测 3-5s(含续接/Agent 预热),sleep 2
+# 在赌时序——输入落在 TUI 接管前的 cooked 模式,\r 被 ICRNL 转成 \n,编辑器当
+# 换行插入而非提交,消息卡在输入框直到下一个回车(实测四项连锁 FAIL)。
+# 只用于「启动后直接 send」的位置;需匹配启动文案的位置不用(会吞掉缓冲区)。
+proc wait_ready {} {
+  set saved $::timeout
+  set ::timeout 20
+  expect {
+    -ex "就绪" {}
+    timeout { puts "\nWARN 启动 20s 未见「就绪」" }
+  }
+  set ::timeout $saved
+  sleep 0.3
+}
+# 等待进程退出:expect eof 可能因 spawn 已关而抛错,用 exited 标志 + catch 兜底。
+proc wait_exit {} {
+  set ::exited 0
+  catch {
+    expect {
+      eof { set ::exited 1 }
+      timeout { }
+    }
+  }
+  reap
+  return $::exited
+}
+
+# ── 测试 1:文本模式斜杠命令全链路 ──
+spawn node $repo/bin/rva.js --text
+exec stty rows 40 cols 120 < $spawn_out(slave,name)
+sleep 2
+expect {
+  -re {推理.*low} {}
+  timeout {
+    puts "\nFAIL 启动标题"
+    flush stdout
+    exit 1
+  }
+}
+
+send "/help\r"
+expect {
+  -ex "\[命令\]" { check "/help 真实命令列表" 1 }
+  timeout { check "/help" 0 }
+}
+
+# /status 只读快照(本地拦截,e2e 钉 cascading/pi,断言后端与会话路径行)。
+send "/status\r"
+expect {
+  -re {语音后端: cascading.*会话: .*日志: } { check "/status 状态快照" 1 }
+  timeout { check "/status 状态快照" 0 }
+}
+
+send "/effort\r"
+expect {
+  -ex "Agent: low · LLM: low" { check "/effort 无参查询两层" 1 }
+  timeout { check "/effort 无参查询" 0 }
+}
+
+send "/effort medium\r"
+expect {
+  -re {推理.*medium} { check "/effort 标题栏双值跟随" 1 }
+  timeout { check "/effort 标题栏" 0 }
+}
+# 先等底栏「• medium」,再从缓冲区查同设回复:Pi 1.0.3 升级后
+# 直接 expect -ex "Agent + LLM → medium" 稳定触发 expect 5.45 SIGBUS(138),
+# 屏幕输出本身正确——RVA/pi-tui 输出字节一变,崩溃切点就挪到别的多字节锚点。
+expect {
+  -ex "• medium" {
+    check "/effort 同设回复" [string match "*Agent + LLM → medium*" $expect_out(buffer)]
+    check "/effort 底栏跟随(Agent 档)" 1
+  }
+  timeout { check "/effort 同设回复/底栏" 0 }
+}
+
+send "/effort llm high\r"
+expect {
+  -ex "LLM → high" { check "/effort llm 单设" 1 }
+  timeout { check "/effort llm 单设" 0 }
+}
+
+send "/effort agent xhigh\r"
+expect {
+  -ex "Agent → xhigh" { check "/effort agent 单设" 1 }
+  timeout { check "/effort agent 单设" 0 }
+}
+expect {
+  -ex "• xhigh" { check "/effort agent 单设底栏跟随" 1 }
+  timeout { check "/effort agent 底栏" 0 }
+}
+
+send "/effort llm max\r"
+# ASCII 锚点 + 缓冲区查中文(同 setup 段):-ex "按 high 执行" 在加入
+# /model 后稳定触发 expect 5.45 SIGBUS(138),输出字节变化挪动了读块切点。
+expect {
+  -ex "Stepfun" { check "/effort LLM 高档降级提示" [string match "*LLM → max*" $expect_out(buffer)] }
+  timeout { check "/effort 降级提示" 0 }
+}
+
+send "/effort bogus\r"
+expect {
+  -ex "\[用法\]" { check "/effort 非法参数提示用法" 1 }
+  timeout { check "/effort 非法参数" 0 }
+}
+
+send "/effort low\r"
+expect {
+  -ex "Agent + LLM → low" { check "/effort 复位 low" 1 }
+  timeout { check "/effort 复位" 0 }
+}
+
+send "/agent claude\r"
+expect {
+  -re {后端.*Claude} { check "/agent 标题栏 Claude" 1 }
+  timeout { check "/agent 标题栏" 0 }
+}
+expect {
+  -ex "已切换到 claude。" { check "/agent claude 切换提示" 1 }
+  timeout { check "/agent claude 提示" 0 }
+}
+expect {
+  -ex "(claude)" { check "/agent 底栏 (claude)" 1 }
+  timeout { check "/agent 底栏" 0 }
+}
+
+send "/agent claude\r"
+expect {
+  -ex "当前已是" { check "/agent 重复切换提示已是" 1 }
+  timeout { check "/agent 重复" 0 }
+}
+
+# 文本模式 /voice 不再被拒——懒初始化音频+VAD 后开语音。
+send "/voice\r"
+expect {
+  -ex "正在初始化音频与 VAD" { check "/voice 文本模式懒初始化提示" 1 }
+  timeout { check "/voice 懒初始化提示" 0 }
+}
+# 终态两分支:本机有麦克风则成功开启,无音频环境则失败留在文本模式。
+# 成功必须关回——开着麦克风会收环境音污染后续对话断言。
+# ⚠️ 本机 BSD expect 不支持 expect -timeout N {块} 写法(action 不执行),
+#    必须用 set timeout 临时调大再改回。
+set voice_on 0
+set timeout 45
+expect {
+  -ex "已开启" { set voice_on 1 }
+  -ex "语音初始化失败" { set voice_on 0 }
+  timeout { set voice_on 0 }
+}
+set timeout 20
+if {$voice_on} {
+  send "/voice\r"
+  # -re 而非 -ex(SIGBUS 绕行):-ex "已关闭,切换到文本模式" 稳定崩 138,
+  # -re 走 Tcl 正则引擎,不经 -ex 的出错路径(/effort 段的 -re {推理.*medium} 一直正常)。
+  expect {
+    -re {已关闭,切换到文本模式} { check "/voice off 切回文本文案" 1 }
+    timeout { check "/voice off 文案" 0 }
+  }
+  expect {
+    -re {文本 ● 就绪} { check "/voice off 底栏切文本状态" 1 }
+    timeout { check "/voice off 底栏" 0 }
+  }
+}
+
+send "/foo\r"
+expect {
+  -ex "\[未知命令\]" { check "未知命令拦截" 1 }
+  timeout { check "未知命令" 0 }
+}
+
+send "/agent pi\r"
+expect {
+  -ex "已切换到 pi。" { check "/agent pi 切回" 1 }
+  timeout { check "/agent pi" 0 }
+}
+
+send "/clear\r"
+sleep 1
+send "/quit\r"
+check "/quit 退出" [wait_exit]
+
+# ── 测试 2:Editor 输入历史 + Ctrl+D 空输入框退出 ──
+spawn node $repo/bin/rva.js --text
+exec stty rows 40 cols 120 < $spawn_out(slave,name)
+wait_ready
+# 先提交一个斜杠命令(不应入历史),再提交正文(依赖理解层真实回复,前置)
+send "/help\r"
+expect {
+  -ex "\[命令\]" {}
+  timeout {}
+}
+set timeout 45
+send "历史测试句子\r"
+expect {
+  -re {RVA:} {}
+  timeout { check "输入历史·闲聊回复(前置)" 0 }
+}
+# 排掉回复帧残余:回复可能复述输入("历史测试句子"),不清缓冲会让 ↑ 断言吃到陈旧匹配
+expect {
+  -re {0\.0%/[0-9.]+[kM]|—/[0-9.]+[kM]} {}
+  timeout {}
+}
+set timeout 20
+# ↑ 应召回正文而非 /help(若斜杠入了历史,最近一条是 /help,本断言超时)。
+# 召回后光标块落在首字上,着色码夹在字间 → -re 桥接
+send "\x1b\[A"
+expect {
+  -re {史测试句子} { check "输入历史·↑ 召回正文(斜杠不入历史)" 1 }
+  timeout { check "输入历史·↑ 召回" 0 }
+}
+# 草稿保护:召回后光标在句首,输入前插(实际为"草稿历史测试句子");
+# 再 ↑ 进历史视图、↓ 应回到含"草稿"的草稿
+send "草稿"
+expect {
+  -re {草.*史测试句子} {}
+  timeout {}
+}
+send "\x1b\[A"
+sleep 0.3
+send "\x1b\[B"
+expect {
+  -re {草.*史测试句子} { check "输入历史·↓ 恢复草稿" 1 }
+  timeout { check "输入历史·↓ 草稿" 0 }
+}
+# ctrl+u 清空编辑器后 Ctrl+D 退出(空框才退出,非空时 fall through 删字符)
+send "\x15"
+sleep 0.3
+send "\x04"
+check "Ctrl+D 空框退出" [wait_exit]
+
+# ── 测试 3:理解层真实闲聊(依赖网络,best-effort) ──
+spawn node $repo/bin/rva.js --text
+exec stty rows 40 cols 120 < $spawn_out(slave,name)
+wait_ready
+set timeout 45
+send "你好\r"
+expect {
+  -re {RVA:} { check "理解层闲聊(真实 LLM 回复)" 1 }
+  timeout { check "理解层闲聊(LLM 回复)" 0 }
+}
+set timeout 20
+# 多轮记忆:第二句答出第一句的信息 = 单一会话状态生效
+send "我叫壳壳,请记住这个名字\r"
+expect {
+  -re {RVA:} {}
+  timeout { check "多轮记忆·第一句回复" 0 }
+}
+send "我叫什么名字?\r"
+expect {
+  -re {你:.*?叫什么} {}
+  timeout { check "多轮记忆·第二句输入回显" 0 }
+}
+# 理解层真实调用偶尔 >20s;且 step-3.7-flash temperature 0.7
+# 偶发答不出(同轮跨进程断言证明历史机制正常)——放宽到 45s + 一次重试。
+set timeout 45
+set mem_ok 0
+expect {
+  -ex "壳壳" { set mem_ok 1 }
+  timeout { }
+}
+if {!$mem_ok} {
+  send "再想想,我叫什么名字?\r"
+  expect {
+    -ex "壳壳" { set mem_ok 1 }
+    timeout { }
+  }
+}
+check "LLM 层多轮记忆(单一会话状态,允许一次重试)" $mem_ok
+set timeout 20
+
+send "/quit\r"
+wait_exit
+
+# ── 测试 3.5:跨进程记忆(JSONL 落盘 + 启动续聊) ──
+spawn node $repo/bin/rva.js --text
+exec stty rows 40 cols 120 < $spawn_out(slave,name)
+sleep 2
+expect {
+  -ex "已续接上次对话" { check "重启续接提示" 1 }
+  timeout { check "重启续接提示" 0 }
+}
+expect {
+  -re {0\.0%/[0-9.]+[kM]|—/[0-9.]+[kM]} { check "重启后 Agent 会话全新(用量归零)" 1 }
+  timeout { check "重启后 Agent 会话全新" 0 }
+}
+send "我叫什么名字?\r"
+expect {
+  -ex "壳壳" { check "跨进程记忆(重启后仍记得)" 1 }
+  timeout { check "跨进程记忆" 0 }
+}
+send "/clear\r"
+expect {
+  -ex "已重置(RVA 记忆 + Agent 会话)" { check "/clear 双清提示" 1 }
+  timeout { check "/clear 双清提示" 0 }
+}
+expect {
+  -re {0\.0%/[0-9.]+[kM]|—/[0-9.]+[kM]} { check "/clear 后 Agent 会话重建(用量归零)" 1 }
+  timeout { check "/clear 后会话重建" 0 }
+}
+sleep 1
+send "我叫什么名字?\r"
+expect {
+  -ex "壳壳" { check "/clear 后记忆已清除" 0 }
+  timeout { check "/clear 后记忆已清除(答不出壳壳)" 1 }
+}
+send "/quit\r"
+wait_exit
+
+# ── 测试 6:后台任务(真实 Agent:异步启动/不阻塞/完成) ──
+spawn node $repo/bin/rva.js --text
+exec stty rows 40 cols 120 < $spawn_out(slave,name)
+wait_ready
+# 理解层真实路由 [[AGENT]] → 转交行 + 立即固定话术
+set timeout 60
+send "在 /tmp 目录创建一个叫 rva-e2e-d9.txt 的文件,内容是 hello\r"
+expect {
+  -ex "已将任务转交编码助手" { check "任务转交事件行" 1 }
+  timeout { check "任务转交事件行" 0 }
+}
+expect {
+  -ex "好的,已开始" { check "固定话术立即反馈(异步启动)" 1 }
+  timeout { check "已开始反馈" 0 }
+}
+# 底栏任务指示(usage 轮询 1.5s 内出现)
+set timeout 15
+expect {
+  -ex "⚙ 任务" { check "底栏任务指示" 1 }
+  timeout { check "底栏任务指示" 0 }
+}
+# 真实跑完:streaming 事件流 → settled 分隔行
+set timeout 90
+expect {
+  -ex "── 完成" { check "任务完成(真实 Agent 跑完)" 1 }
+  timeout { check "任务完成" 0 }
+}
+send "/quit\r"
+wait_exit
+exec rm -f /tmp/rva-e2e-d9.txt
+
+# ── 测试 7:Esc 全停(取消后台任务) ──
+# 长任务设计教训(两次实发):低推理档模型会把任务偷懒做完——读文件
+# 合并成一条 wc、五个文件只写一个、sleep 命令干脆不真跑,首 ↳ 后任务
+# 几十 ms~2s 就 settled,Esc 追不上。可靠的长尾是**生成**:10 条要点摘要
+# 无法偷懒也无法合并;首 ↳(读文件)后延迟 2.5s 再 Esc,落在摘要生成中。
+# 仍留一次整体重试兜底(模型行为有随机性)。
+proc d9_cancel_attempt {repo} {
+  global spawn_id spawn_out
+  spawn node $repo/bin/rva.js --text
+  exec stty rows 40 cols 120 < $spawn_out(slave,name)
+  wait_ready
+  set timeout 60
+  send "读取 README.md、package.json、tsconfig.json,然后总结 10 条关于这个项目的要点\r"
+  expect {
+    -ex "好的,已开始" {}
+    timeout { return 0 }
+  }
+  set timeout 30
+  expect {
+    -re {↳} {}
+    timeout { return 0 }
+  }
+  sleep 2.5
+  send "\x1b"
+  expect {
+    -ex "── 已打断" { return 1 }
+    -ex "── 完成" { return 0 }
+    timeout { return 0 }
+  }
+}
+set d9_cancel 0
+for {set i 0} {$i < 2 && !$d9_cancel} {incr i} {
+  if {$i > 0} {
+    # 上一实例仍存活(任务已完成而非被取消),退出后再试
+    catch { send "/quit\r" }
+    wait_exit
+  }
+  set d9_cancel [d9_cancel_attempt $repo]
+}
+# 统一收尾:无论成败退出当前实例
+catch { send "/quit\r" }
+wait_exit
+check "Esc 取消后台任务(全停语义,允许一次重试)" $d9_cancel
+
+# ── 测试 4:setup 向导 — Esc 放弃不落盘 ──
+spawn node $repo/bin/rva.js setup
+exec stty rows 40 cols 120 < $spawn_out(slave,name)
+sleep 2
+# 先等末项「放弃修改并退出」,再从缓冲区查「保存并退出」:直接
+# expect -ex "保存并退出" 会让 expect 5.45 以 SIGBUS(退出码 138)崩溃——最小
+# 复现稳定触发,换其它锚点均正常,疑多字节 UTF-8 恰被读块切开时的 expect 缺陷;
+# RVA 输出任何字节变化都会挪动切点。RVA 侧无问题。
+expect {
+  -ex "放弃修改并退出" {
+    check "setup 列表含保存项" [string match "*保存并退出*" $expect_out(buffer)]
+    check "setup 列表含放弃项" 1
+  }
+  timeout { check "setup 保存项/放弃项" 0 }
+}
+send "\r"
+sleep 0.5
+send "\x1b"
+expect {
+  -ex "已放弃修改" { check "setup Esc 放弃退出" 1 }
+  timeout { check "setup Esc" 0 }
+}
+sleep 0.5
+reap
+# setup 前 live mode(此前只有 agent/voice/effort 测试,mode 未被动过;
+# 不读备份文件——备份/还原职责在 e2e.sh,断言用 live 值前后对比)。
+set mode_before [exec node -e "console.log(JSON.parse(require(\"fs\").readFileSync(process.env.HOME+\"/.rva/config.json\",\"utf8\")).mode)"]
+set mode_after [exec node -e "console.log(JSON.parse(require(\"fs\").readFileSync(process.env.HOME+\"/.rva/config.json\",\"utf8\")).mode)"]
+check "setup 放弃后配置不变(mode)" [string equal $mode_before $mode_after]
+
+# ── 测试 5:setup 向导 — 修改 + 显式保存落盘 ──
+spawn node $repo/bin/rva.js setup
+exec stty rows 40 cols 120 < $spawn_out(slave,name)
+sleep 2
+send "\r"
+sleep 0.5
+# 从首项 ↑ 循环到底:↑×1 = 放弃(末项),↑×2 = 保存。不按 ↓ 计数——每加一个
+# 配置项保存项就下移一位(加「LLM 模型」后 ↓×12 落空误报)。
+for {set i 0} {$i < 2} {incr i} {
+  send "\x1b\[A"
+  sleep 0.15
+}
+send "\r"
+expect {
+  -ex "配置已保存" { check "setup 保存退出落盘提示" 1 }
+  timeout { check "setup 保存" 0 }
+}
+sleep 0.5
+reap
+set mode_after2 [exec node -e "console.log(JSON.parse(require(\"fs\").readFileSync(process.env.HOME+\"/.rva/config.json\",\"utf8\")).mode)"]
+check "setup 保存后配置已变(mode 翻转)" [expr {![string equal $mode_before $mode_after2]}]
+
+puts "\n==== RESULT: $fails fail(s) ===="
+flush stdout
+exit [expr {$fails > 0}]

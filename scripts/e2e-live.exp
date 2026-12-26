@@ -1,0 +1,213 @@
+#!/usr/bin/expect -f
+# RVA Live 后端(gpt-live-1.1)TUI 端到端验证(真实 OpenAI WS,voiceBackend=live)。
+# 一次启动覆盖:WS 握手(voice.log ws open)、底栏 live 模型行 + 秒数累计、
+# 斜杠本地拦截、/effort llm 诚实拒绝、文本→委派全链路(pushUser 原话 →
+# 转交事件 → TaskRunner → 摘要 commentary → 播报转写投影 RVA: 标签)、
+# Agent 会话记忆(名字跨轮)、/clear 双清(含 resetSession usage 归零)、
+# /quit 优雅关闭(session.close → session.closed 排水)。
+# 成本:Live 时长计费(挂钟),全会话目标 <2 分钟(≈$0.10);文本往返不
+# 开麦克风(全双工体感 = 人工冒烟,不可脚本化)。
+# 用法:必须经 ./scripts/e2e-live.sh 运行(配置强制与备份/还原、会话线隔离
+# 全在 wrapper,单独跑会把测试配置残留成真实配置)。
+# ⚠️ 注意(同 e2e-rt.exp):expect 禁用裸 sleep,等时间一律 pause
+# (消费式等待,防 TUI 写满 PTY 缓冲阻塞主线程/WS 握手停摆)。
+# 本机 BSD expect:expect{} 块必须多行写法。
+set timeout 30
+if {[llength $argv] < 1} {
+  puts "用法:经 scripts/e2e-live.sh 运行(勿单独执行本文件——配置强制与备份/还原在 wrapper)"
+  flush stdout
+  exit 1
+}
+set repo [lindex $argv 0]
+cd $repo
+set fails 0
+proc check {name cond} {
+  global fails
+  if {$cond} {
+    puts "\nPASS $name"
+  } else {
+    puts "\nFAIL $name"
+    incr fails
+  }
+  flush stdout
+}
+proc reap {} {
+  catch {close}
+  catch {wait}
+}
+proc wait_exit {} {
+  set exited 0
+  catch {
+    expect {
+      eof { set exited 1 }
+      timeout { }
+    }
+  }
+  if {!$exited} { return 0 }
+  set code -1
+  catch {
+    set res [wait]
+    set code [lindex $res 3]
+  }
+  return [expr {$code == 0}]
+}
+proc pause {n} {
+  global timeout
+  set saved $timeout
+  set timeout 1
+  for {set i 0} {$i < $n} {incr i} {
+    expect {
+      timeout { }
+    }
+  }
+  set timeout $saved
+}
+# 后台任务收尾锚点:底栏「⚙ 任务 Ns」徽标消失(任务槽空出)。Live 文本态
+# 没有状态回落可锚(底栏恒「就绪」),且 RVA: 匹配可能命中模型对 thinking
+# 镜像的即时回应而非任务结果——2026-10-05 Pi 默认换 step-5-preview 后第 1 轮
+# 任务 >10s,固定 pause 6 就发第 2 轮被单任务限制拒绝。逐帧查底栏行尾是否
+# 还带「任务」(锚点用已验证稳定的「文本 ● 就绪」,判定走缓冲区)。
+proc task_idle {} {
+  global timeout
+  set saved $timeout
+  set timeout 3
+  set idle 0
+  for {set i 0} {$i < 40 && !$idle} {incr i} {
+    expect {
+      -ex "文本 ● 就绪" {
+        set tail [string range $expect_out(buffer) end-400 end]
+        regsub -all {\x1b\[[0-9;?]*[A-Za-z]} $tail "" tail
+        if {[string first "任务" [string range $tail end-40 end]] < 0} { set idle 1 }
+      }
+      timeout { }
+      eof { break }
+    }
+  }
+  set timeout $saved
+  return $idle
+}
+proc bail {msg} {
+  global fails
+  puts "\nBAIL $msg —— 中止后续断言"
+  flush stdout
+  catch { send "/quit\r" }
+  wait_exit
+  puts "\n==== RESULT: BAIL($msg), $fails fail(s) ===="
+  flush stdout
+  exit 1
+}
+proc voice_log_path {repo} {
+  global env
+  set slug [join [lsearch -all -inline -not -exact [split $repo "/"] ""] "__"]
+  return [file join $env(HOME) ".rva" "logs" "voice-$slug.log"]
+}
+proc ws_open_count {repo} {
+  set log [voice_log_path $repo]
+  if {![file exists $log]} { return 0 }
+  if {[catch {exec grep -c "ws open" -- $log} n]} {
+    if {[string is integer -strict $n]} { return $n }
+    return 0
+  }
+  return $n
+}
+
+# ── Live 会话(--text 起步:WS 连接,无麦克风;计费从 session.started 起) ──
+set ws0 [ws_open_count $repo]
+spawn node $repo/bin/rva.js --text
+exec stty rows 40 cols 120 < $spawn_out(slave,name)
+# 底栏:live 模型行(对话层无档位字段)+ Agent 层。
+expect {
+  -re {gpt-live-1\.1} { check "底栏对话层:live 会话模型" 1 }
+  timeout { check "底栏对话层:live 模型" 0 }
+}
+expect {
+  -ex "Agent (pi)" { check "底栏 Agent 层:SDK 名 + 模型行" 1 }
+  timeout { check "底栏 Agent 层" 0 }
+}
+# WS 真正建立的凭据:voice.log 新增 "ws open" 行(live-backend 同款日志)。
+set ws_ok 0
+for {set i 0} {$i < 40 && !$ws_ok} {incr i} {
+  if {[ws_open_count $repo] > $ws0} {
+    set ws_ok 1
+  } else {
+    pause 1
+  }
+}
+check "live WS 连接建立(voice.log ws open,session.start→started)" $ws_ok
+if {!$ws_ok} { bail "WS 未连接" }
+
+# 斜杠命令本地拦截(Editor 路径)。
+send "/help\r"
+expect {
+  -ex "\[命令\]" { check "斜杠命令本地拦截(/help)" 1 }
+  timeout { check "/help 拦截" 0 }
+}
+# /effort llm:live 诚实拒绝(session.start 无 reasoning 配置位)。
+send "/effort llm high\r"
+expect {
+  -ex "live 后端不支持 LLM 档位" { check "/effort llm live 诚实拒绝" 1 }
+  timeout { check "/effort llm live 拒绝" 0 }
+}
+
+# 第 1 轮(真实 API):Editor 文本 → thinking 镜像 + 直接转交 TaskRunner→ Pi 回复 → Stepfun 摘要 → commentary → live 模型
+# 播报 → output_transcript 投影(RVA: 标签)。
+set timeout 90
+send "我叫阿澈,请记住这个名字\r"
+expect {
+  -ex "你: 我叫阿澈" { check "pushUser 原话上屏(时间线投影)" 1 }
+  timeout { check "pushUser 原话上屏" 0 }
+}
+expect {
+  -ex "已将任务转交编码助手" { check "文本输入直接转交 TaskRunner(转交事件行)" 1 }
+  timeout { check "转交事件行" 0 }
+}
+expect {
+  # 注:子串匹配,转交事件行同样含 "RVA: "——本断言依赖上一 expect 已消费
+  # 转交事件行才指向播报转写块(PTY 级断言固有限制)。
+  -re {RVA:} { check "commentary → 播报转写投影(RVA: 标签)" 1 }
+  timeout { check "播报转写投影" 0 }
+}
+# 等第 1 轮任务真正收尾(单任务限制),再等播报段落封口(间隙切段,生产 2s)。
+check "第 1 轮任务收尾(底栏任务徽标消失)" [task_idle]
+pause 4
+
+# 第 2 轮:Agent 会话进程内连续 + 摘要含事实 → commentary 带名字。
+# 先锚定本轮专属的转交事件行(第 1 轮回复正文几乎必含「阿澈」,
+# 段封口 2s 的整行重绘可能落到 pause 之后,被第 2 轮断言误吃——e2e-rt 的
+# round_settled 同款 gotcha,live 文本态无状态回落锚,用转交行同步收尾)。
+send "我叫什么名字?\r"
+expect {
+  -ex "已将任务转交编码助手:我叫什么名字" { check "第 2 轮转交事件行(同步锚,排掉第 1 轮陈旧帧)" 1 }
+  timeout { check "第 2 轮转交事件行" 0 }
+}
+expect {
+  -ex "阿澈" { check "委派全链路记忆(名字跨轮:Pi 会话 + 摘要 + commentary)" 1 }
+  timeout { check "名字跨轮记忆" 0 }
+}
+pause 6
+
+# /clear 双清:时间线 + Agent 会话 + live resetSession(重连空种子 + usage 归零)。
+send "/clear\r"
+expect {
+  -ex "已重置(RVA 记忆 + Agent 会话)" { check "/clear 双清提示" 1 }
+  timeout { check "/clear 双清提示" 0 }
+}
+# usage 归零锚点:底栏对话行 detail 回到 "· 0s"(秒数累计重置;轮询 1.5s
+# 重渲染,"· 40s"/"· 30s" 等不匹配 "· 0s" 精确子串)。
+set usage_reset 0
+for {set i 0} {$i < 8 && !$usage_reset} {incr i} {
+  expect {
+    -ex "· 0s" { set usage_reset 1 }
+    timeout { }
+    eof { break }
+  }
+}
+check "/clear 后底栏秒数归零(· 0s,不滞留旧会话值)" $usage_reset
+
+set timeout 30
+send "/quit\r"
+check "/quit 干净退出(session.close 排水 + eof + 退出码 0)" [wait_exit]
+
+puts "\n==== RESULT: $fails fail(s) ===="
+flush stdout
+exit [expr {$fails > 0}]
