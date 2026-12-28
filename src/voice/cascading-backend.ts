@@ -32,6 +32,7 @@ import { transcribe } from "../voice/stepfun/asr.js";
 import { speakStream } from "../voice/stepfun/tts.js";
 import { upsample24to48, toPcm24 } from "../audio/resample.js";
 import { errMsg } from "../errors.js";
+import { T } from "../i18n/index.js";
 
 export interface CascadingBackendOptions {
   config: RvaConfig;
@@ -203,10 +204,10 @@ export class CascadingBackend implements VoiceConversationBackend {
       if (this.running) {
         const reason =
           streamError !== null
-            ? `采音流异常: ${streamError instanceof Error ? streamError.message : String(streamError)}`
-            : "采音流意外结束(音频源崩溃或断开)";
+            ? T.voice.captureError(streamError instanceof Error ? streamError.message : String(streamError))
+            : T.voice.captureEnded;
         voiceLog("voice", "capture loop dead", { reason });
-        this.errorCb?.(`语音采集中断: ${reason};/voice off→on 可重开语音`);
+        this.errorCb?.(T.voice.captureStopped(reason));
         this.running = false;
         this.setState("idle");
       }

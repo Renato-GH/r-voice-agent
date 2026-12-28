@@ -5,26 +5,27 @@
  */
 
 import type { SlashCommand } from "@earendil-works/pi-tui";
+import { T } from "./i18n/index.js";
 
 /**
  * RVA 斜杠命令清单:补全菜单与 /help 同源(/help 由此生成,不再手写第二份);
  * 执行在 handleSlashCommand,新增命令两处都要加。
  */
 export const RVA_SLASH_COMMANDS: SlashCommand[] = [
-  { name: "effort", description: "切换推理强度(无参查询两层)", argumentHint: "<level> | agent <level> | llm <level>" },
-  { name: "agent", description: "切换 Agent 后端", argumentHint: "<pi|claude>" },
-  { name: "model", description: "查看/切换 Pi 模型(无参列出可选)", argumentHint: "<序号|provider/id>" },
-  { name: "voice", description: "开关语音(运行时切换)" },
-  { name: "status", description: "查看当前后端/模型/档位/会话与日志路径" },
-  { name: "clear", description: "重置会话(RVA 记忆 + Agent 会话,取消在跑任务,不可撤销)" },
-  { name: "help", description: "显示可用命令" },
-  { name: "quit", description: "退出 RVA" },
+  { name: "effort", description: T.slash.effort, argumentHint: "<level> | agent <level> | llm <level>" },
+  { name: "agent", description: T.slash.agent, argumentHint: "<pi|claude>" },
+  { name: "model", description: T.slash.model, argumentHint: T.slash.modelArg },
+  { name: "voice", description: T.slash.voice },
+  { name: "status", description: T.slash.status },
+  { name: "clear", description: T.slash.clear },
+  { name: "help", description: T.slash.help },
+  { name: "quit", description: T.slash.quit },
 ];
 
 /** /help 文本:由 RVA_SLASH_COMMANDS 生成(命令 + 参数 + 说明,每条一行)。 */
 export function formatSlashHelp(cmds: readonly SlashCommand[] = RVA_SLASH_COMMANDS): string {
   const lines = cmds.map((c) => `  /${c.name}${c.argumentHint ? ` ${c.argumentHint}` : ""} — ${c.description ?? ""}`);
-  return `[命令]\n${lines.join("\n")}`;
+  return `${T.slash.title}\n${lines.join("\n")}`;
 }
 
 /**

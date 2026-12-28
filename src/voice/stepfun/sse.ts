@@ -5,6 +5,9 @@
  * 前缀;无法 JSON.parse 的行跳过。`data: [DONE]` 为流终止标记(TTS 文档约定)。
  */
 
+import { T } from "../../i18n/index.js";
+
+
 /**
  * 发请求并把每个 data 事件交给 onEvent;onEvent 返回 true 即提前结束。
  * 返回 true = 由 onEvent 或 [DONE] 正常收尾,false = 流自然读完未见终止。
@@ -35,7 +38,7 @@ export async function postSse(
     throw new Error(`${label} HTTP ${resp.status}: ${text}`);
   }
   if (!resp.body) {
-    throw new Error(`${label} 响应无 body`);
+    throw new Error(T.voice.noBody(label));
   }
 
   const reader = resp.body.getReader();

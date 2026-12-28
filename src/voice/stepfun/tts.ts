@@ -27,6 +27,7 @@ import {
 } from "../../config.js";
 import { withStallTimeout } from "./stall-timeout.js";
 import { postSse } from "./sse.js";
+import { T } from "../../i18n/index.js";
 
 export interface TtsStreamOptions {
   voice?: string;
@@ -71,13 +72,13 @@ export async function speakStream(
       } else if (mtype === "speech.audio.done") {
         return true;
       } else if (mtype === "speech.audio.error") {
-        throw new Error(`TTS 错误: ${(data.message as string | undefined) ?? raw}`);
+        throw new Error(T.voice.ttsError((data.message as string | undefined) ?? raw));
       }
     }),
   );
   if (!finished && !gotAudio) {
     throw new Error(
-      "TTS SSE 流结束但未收到任何音频(speech.audio.delta 零命中,检查事件协议)",
+      T.voice.ttsNoAudio,
     );
   }
 }

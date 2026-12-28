@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { copyFile, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { ModelRuntime, SettingsManager, resolveModelScopeWithDiagnostics } from "@earendil-works/pi-coding-agent";
 import { RVA_USER_CONFIG_DIR } from "../rva-config.js";
+import { T } from "../i18n/index.js";
 
 export const PI_AGENT_DIR = join(RVA_USER_CONFIG_DIR, "pi");
 const GLOBAL_PI_DIR = join(homedir(), ".pi", "agent");
@@ -172,7 +173,7 @@ export async function readPiModels(cwd = process.cwd()): Promise<PiModelChoices>
 /** 写默认模型到 ~/.rva/pi/settings.json(下次建 Pi 会话生效)。 */
 export async function setPiDefaultModel(ref: string, cwd = process.cwd()): Promise<void> {
   const parts = splitPiModelRef(ref);
-  if (!parts) throw new Error(`模型格式应为 provider/id:${ref}`);
+  if (!parts) throw new Error(T.agent.modelFormat(ref));
   const settings = SettingsManager.create(cwd, await ensurePiAgentDir());
   settings.setDefaultModelAndProvider(...parts);
   await settings.flush();

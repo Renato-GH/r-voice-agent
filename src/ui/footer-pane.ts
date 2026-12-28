@@ -31,6 +31,7 @@ import { truncateToWidth, type Component } from "@earendil-works/pi-tui";
 import { ANSI as C, PI_BLUE } from "./colors.js";
 import { padLeft, padRight } from "./pad.js";
 import type { ConversationState } from "../voice/backend.js";
+import { T } from "../i18n/index.js";
 
 /**
  * 单层用量信息(对话层或 Agent 层)。model 可为空(启动早期拿不到);
@@ -53,10 +54,10 @@ export interface FooterUsage {
 }
 
 const STATE_LABEL: Record<ConversationState, string> = {
-  idle: "● 就绪",
-  listening: "🎙 正在聆听",
-  thinking: "⏳ 处理中",
-  speaking: "🔊 播报中",
+  idle: T.ui.idle,
+  listening: T.ui.listening,
+  thinking: T.ui.thinking,
+  speaking: T.ui.speaking,
 };
 
 const STATE_COLOR: Record<ConversationState, string> = {
@@ -166,10 +167,10 @@ export class FooterPane implements Component {
   /** 右列第 1 行状态文本(见类头注释的两种形态)。 */
   private get stateText(): string {
     if (this.mode === "text") {
-      return `文本 ${STATE_LABEL[this.state]}`;
+      return T.ui.footerText(STATE_LABEL[this.state]);
     }
     // 语音模式:idle 显示"已开启"(麦克风已就绪),其余跟随状态机。
-    return this.state === "idle" ? "🎙 已开启" : STATE_LABEL[this.state];
+    return this.state === "idle" ? T.ui.voiceReady : STATE_LABEL[this.state];
   }
 
   private get stateColor(): string {
@@ -221,10 +222,10 @@ export class FooterPane implements Component {
     let convText = "";
     if (conv) {
       const fields = [this.usagePart(conv, false), conv.detail].filter(Boolean);
-      convText = ["对话", conv.model].filter(Boolean).join(" ");
+      convText = [T.ui.conversation, conv.model].filter(Boolean).join(" ");
       if (this.convEffort) convText += ` • ${this.convEffort}`;
       if (fields.length) convText += ` · ${fields.join(" · ")}`;
-      if (conv.note) convText += `(${conv.note})`;
+      if (conv.note) convText += T.ui.note(conv.note);
     }
 
     // 第 3 行:编码 Agent 层,形如 "Agent (pi) mercury-2 • low · 0.0%/128k"。

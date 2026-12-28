@@ -11,5 +11,7 @@ import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "rva-verify-"));
 process.env.RVA_VOICE_LOG = join(dir, "voice.log");
+// 断言写的是中文文案:固定界面语言,不随跑测试的机器变。
+process.env.RVA_LANG = "zh";
 
 export { dir };

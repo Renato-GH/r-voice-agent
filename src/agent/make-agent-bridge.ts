@@ -9,6 +9,7 @@ import type { AgentBridge, AgentBridgeOptions } from "./agent-bridge.js";
 import { PiAgentBridge } from "./pi-agent-bridge.js";
 import { ClaudeAgentBridge } from "./claude-agent-bridge.js";
 import type { RvaAgentProvider } from "../rva-config.js";
+import { T } from "../i18n/index.js";
 
 /** Agent provider 类型(即 RvaUserConfig.agentProvider,单一来源防漂移)。 */
 export type AgentProvider = RvaAgentProvider;
@@ -30,7 +31,7 @@ export function makeAgentBridge(
       return new ClaudeAgentBridge(opts);
     default: {
       const exhaustive: never = provider;
-      throw new Error(`未知的 agentProvider: ${String(exhaustive)}`);
+      throw new Error(T.agent.unknownProvider(String(exhaustive)));
     }
   }
 }

@@ -39,8 +39,9 @@ import {
   splitPiModelRef,
   type PiModelChoices,
 } from "./pi-home.js";
+import { T } from "../i18n/index.js";
 
-const MODEL_SWITCH_BUSY = "任务进行中,等完成后再切换模型";
+const MODEL_SWITCH_BUSY = T.agent.modelSwitchBusy;
 
 export class PiAgentBridge implements AgentBridge {
   readonly agentName = "Pi";
@@ -101,7 +102,7 @@ export class PiAgentBridge implements AgentBridge {
       } catch {
         // 忽略。
       }
-      throw new Error("PiAgentBridge 已 dispose");
+      throw new Error(T.agent.disposed("PiAgentBridge"));
     }
     // 订阅事件:归一化后推入队列(保留 unsubscribe,dispose 时显式解绑)。
     this.unsub = session.subscribe((ev) => this.handlePiEvent(ev));
@@ -110,8 +111,8 @@ export class PiAgentBridge implements AgentBridge {
   }
 
   async *prompt(text: string): AsyncIterable<AgentEvent> {
-    if (this.disposed) throw new Error("PiAgentBridge 已 dispose");
-    if (this.active) throw new Error("上一轮 prompt 未结束(需先消费完事件流)");
+    if (this.disposed) throw new Error(T.agent.disposed("PiAgentBridge"));
+    if (this.active) throw new Error(T.agent.promptActive);
 
     // active 先于建 session 置位:建 session(含 extension/skill 发现)期间按 Esc,
     // abort() 据此记下 aborted,建好后直接收尾——此前 active 仍为 false,
@@ -224,7 +225,7 @@ export class PiAgentBridge implements AgentBridge {
     }
     const parts = splitPiModelRef(ref);
     const model = parts && session.modelRuntime.getModel(...parts);
-    if (!model) throw new Error(`没有这个模型:${ref}`);
+    if (!model) throw new Error(T.agent.noSuchModel(ref));
     // persist:同时写 ~/.rva/pi/settings.json 默认模型,下次启动沿用。
     await session.setModel(model, { persist: true });
     // Pi 换模型会按模型重算思考档位;RVA 的 /effort 档位优先。

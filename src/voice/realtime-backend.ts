@@ -36,6 +36,7 @@ import { upsample24to48 } from "../audio/resample.js";
 import { PlaybackChunker } from "../audio/playback-merge.js";
 import { AEC_SAMPLE_RATE, REALTIME_WS_BASE, REALTIME_TRANSCRIBE_MODEL, REALTIME_TRANSCRIBE_LANGS, type RealtimeReasoningEffort } from "../config.js";
 import { errMsg } from "../errors.js";
+import { T } from "../i18n/index.js";
 import { SILENCE_TOOL } from "./realtime-instructions.js";
 import {
   type RealtimeSocket,
@@ -103,7 +104,7 @@ interface RealtimeTimings {
 }
 
 /** 装配层识别"上下文逼近上限"通知后调 replayHistory(timeline.view()) 影子重建。 */
-export const NOTICE_CONTEXT_LIMIT = "[上下文接近上限,触发影子重建]";
+export const NOTICE_CONTEXT_LIMIT = T.voice.contextLimit;
 
 // ── 时间/尺寸常量(realtime 专属;两后端同值常量见 ws-session-core.ts) ──────
 /** 上下文占用超过此值触发影子重建(128k 窗口,留 28k 余量给单次 response)。 */
@@ -226,7 +227,7 @@ export class RealtimeBackend implements RealtimeConversationBackend {
       {
         connectSocket: () => (opts.connectSocket ? opts.connectSocket() : this.defaultConnect()),
         // 服务器拒 session.update 不关 socket,只能自己掐表(CONNECT_TIMEOUT_MS)。
-        timeoutMessage: "连接超时:未收到会话配置确认(session.updated)",
+        timeoutMessage: T.voice.timeoutRealtime,
         onOpen: () => {
           this.wsOpen = true;
         },
@@ -531,7 +532,7 @@ export class RealtimeBackend implements RealtimeConversationBackend {
     if (!this.session.running) return; // start() 连接就绪后会自动回放最新影子
     if (this.session.sessionId) {
       // 已有会话 → 影子重建(重连新会话 + 回放)
-      void this.session.reconnect("影子重建");
+      void this.session.reconnect(T.voice.reasonContext);
     }
   }
 
@@ -552,7 +553,7 @@ export class RealtimeBackend implements RealtimeConversationBackend {
       inputAudio: 0, outputAudio: 0, inputText: 0, outputText: 0, contextTokens: 0,
     };
     if (!this.session.running) return;
-    await this.session.reconnect("/clear 重置");
+    await this.session.reconnect(T.voice.reasonClear);
   }
 
   setReasoningEffort(effort: RealtimeReasoningEffort): void {
@@ -690,7 +691,7 @@ export class RealtimeBackend implements RealtimeConversationBackend {
   private revive(): void {
     void this.start().catch((err) => {
       const msg = errMsg(err);
-      this.errorCb?.(`会话重连失败: ${msg}`);
+      this.errorCb?.(T.voice.reconnectFailed(msg));
     });
   }
 
@@ -758,7 +759,7 @@ export class RealtimeBackend implements RealtimeConversationBackend {
   /** 采音流自身死亡:拆管道 + 上报;WS 会话保留,回复自动降级文本模态。 */
   private onCaptureDead(reason: string): void {
     void this.stopAudioPipeline();
-    this.errorCb?.(`语音采集中断: ${reason};会话保留(文字回复),/voice off→on 可重开语音`);
+    this.errorCb?.(T.voice.captureStoppedSession(reason));
     if (this._state !== "thinking") this.setState("idle"); // thinking 留给在途 response 的 done 收尾
   }
 

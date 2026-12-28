@@ -3,6 +3,9 @@
  * 超过 ms 无进展即中止。timedOut 区分超时与外部取消——
  * 调用方据此抛可读错误,外部取消仍按原 AbortError 语义走中断路径。
  */
+
+import { T } from "../../i18n/index.js";
+
 export interface StallTimeout {
   readonly signal: AbortSignal;
   readonly timedOut: boolean;
@@ -18,7 +21,7 @@ export function createStallTimeout(ms: number, external?: AbortSignal): StallTim
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timedOut = true;
-      ctrl.abort(new Error(`${ms / 1000}s 无响应`));
+      ctrl.abort(new Error(T.voice.stalled(ms / 1000)));
     }, ms);
     timer.unref?.();
   };
@@ -51,7 +54,7 @@ export async function withStallTimeout<T>(
   try {
     return await fn(stall.signal, stall.kick);
   } catch (err) {
-    if (stall.timedOut) throw new Error(`${label} 超时:${ms / 1000}s 无响应`);
+    if (stall.timedOut) throw new Error(T.voice.stalledLabel(label, ms / 1000));
     throw err;
   } finally {
     stall.dispose();

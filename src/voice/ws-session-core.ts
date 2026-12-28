@@ -14,6 +14,7 @@ import { Buffer } from "node:buffer";
 import WebSocket from "ws";
 import { voiceLog } from "../logging/voice-log.js";
 import { errMsg } from "../errors.js";
+import { T } from "../i18n/index.js";
 
 /** ws 兼容的最小 socket 形状(组件测试注入 mock 用)。 */
 export interface RealtimeSocket {
@@ -88,7 +89,7 @@ export class Outbox {
     }
     revive?.();
     if (this.queue.length >= OUTBOX_MAX) {
-      this.onOverflow("连接中断,排队消息过多已丢弃");
+      this.onOverflow(T.voice.queueOverflow);
       return false;
     }
     this.queue.push(action);
@@ -231,7 +232,7 @@ export class WsSessionCore {
    */
   failHandshake(msg: string): boolean {
     if (this.sessionReady || !this.readyPromise || !this.ws) return false;
-    this.readyFail?.(new Error(`会话配置被服务器拒绝: ${msg}`));
+    this.readyFail?.(new Error(T.voice.configRejected(msg)));
     return true;
   }
 
@@ -301,7 +302,7 @@ export class WsSessionCore {
         settled = true;
         if (handshakeTimer) clearTimeout(handshakeTimer);
         if (next) resolve(next);
-        else reject(new Error("连接已关闭"));
+        else reject(new Error(T.voice.connectionClosed));
       };
       // 握手超时兜底:见 CONNECT_TIMEOUT_MS 注释(服务器拒配置不关 socket,
       // 只能自己掐表)。
@@ -328,7 +329,7 @@ export class WsSessionCore {
           // 握手期关闭:fail → reject 即可,重试由 start()/reconnect() 的 catch
           // 统一驱动——这里再 handleDisconnect 会把重连双重排程、reconnectAttempt
           // 每次失败 +2,退避序列直接翻倍。
-          fail(new Error(`连接关闭(code=${ev?.code ?? "?"} ${ev?.reason ?? ""})`));
+          fail(new Error(T.voice.connectionClosedCode(String(ev?.code ?? "?"), String(ev?.reason ?? ""))));
           return;
         }
         this.handleDisconnect();
@@ -388,7 +389,7 @@ export class WsSessionCore {
     this.hooks.onDisconnect();
     this.hooks.onSessionReplaced();
     if (!this.running || this.manuallyClosed) return;
-    this.scheduleReconnect("断线重连");
+    this.scheduleReconnect(T.voice.reasonDropped);
   }
 
   private scheduleReconnect(reason: string): void {
@@ -457,7 +458,7 @@ export class WsSessionCore {
       await next;
       this.hooks.onReconnected();
       this.outbox.flush();
-      this.hooks.onNotice(`连接已重建(${reason}),会话从本地记忆恢复。`);
+      this.hooks.onNotice(T.voice.reconnected(reason));
     } catch (err) {
       voiceLog(this.opts.tag, "reconnect failed", { err: errMsg(err) });
       if (this.running && !this.manuallyClosed) this.scheduleReconnect(reason);

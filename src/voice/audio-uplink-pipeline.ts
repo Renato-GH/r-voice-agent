@@ -17,6 +17,7 @@ import { toPcm24 } from "../audio/resample.js";
 import { RollingBuffer } from "../audio/playback-merge.js";
 import type { WsBackendTag } from "./ws-session-core.js";
 import { AEC_SAMPLE_RATE } from "../config.js";
+import { T } from "../i18n/index.js";
 
 /** 预滚缓冲上限:1.5s @24k PCM16(句首不丢,preBargeInBuffer 模式重生)。 */
 export const PREROLL_MAX_BYTES = 24000 * 2 * 1.5;
@@ -157,8 +158,8 @@ export class AudioUplinkPipeline {
       // 仍是当前 handle 却退出循环 = 音源自身死亡。
       const reason =
         streamError !== null
-          ? `采音流异常: ${streamError instanceof Error ? streamError.message : String(streamError)}`
-          : "采音流意外结束(音频源崩溃或断开)";
+          ? T.voice.captureError(streamError instanceof Error ? streamError.message : String(streamError))
+          : T.voice.captureEnded;
       voiceLog(this.hooks.tag, "capture loop dead", { reason });
       this.captureHandle = null; // 先摘牌:后端 stop 据此跳过二次 stop,响应状态机据此切文本模态
       this.hooks.onCaptureDead(reason);

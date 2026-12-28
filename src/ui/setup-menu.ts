@@ -41,10 +41,12 @@ import {
   saveUserConfig,
   REASONING_LEVELS,
   isRvaReasoning,
+  resolveUserLabel,
 } from "../rva-config.js";
-import { RVA_KEY_SPECS, keySource, saveKeys, shadowedByShell, type KeySpec } from "../rva-keys.js";
+import { RVA_KEY_SPECS, keySource, keySourceLabel, saveKeys, shadowedByShell, type KeySpec } from "../rva-keys.js";
 import { readPiModels, setPiDefaultModel, type PiModelChoices } from "../agent/pi-home.js";
 import { errMsg } from "../errors.js";
+import { T, type LangSetting } from "../i18n/index.js";
 import { ANSI as C } from "./colors.js";
 
 /** SettingsList 的着色 theme。 */
@@ -65,8 +67,15 @@ function ttsVoiceChoices(config: RvaUserConfig): string[] {
 
 type Line = RvaUserConfig["voiceBackend"];
 
+const LANG_SETTINGS: readonly LangSetting[] = ["auto", "en", "zh"];
+
+/** 语言名用各自的写法,看不懂当前界面的人也能找到自己的语言。 */
+function languageDisplay(lang: LangSetting): string {
+  return lang === "en" ? "English" : lang === "zh" ? "简体中文" : T.setup.languageAuto;
+}
+
 function agentLabelDisplay(config: RvaUserConfig): string {
-  return config.agentLabel === "auto" ? "跟随 Agent" : config.agentLabel;
+  return config.agentLabel === "auto" ? T.labels.followAgent : config.agentLabel;
 }
 
 /** 子菜单项(值枚举同主列表;子菜单内改值即写回 config,关闭时主列表只刷新摘要)。 */
@@ -76,56 +85,54 @@ function lineItems(line: Line, config: RvaUserConfig): SettingItem[] {
       return [
         {
           id: "vad",
-          label: "VAD 类型",
+          label: T.setup.vad,
           currentValue: config.vad === "silero" ? "silero" : "energy",
           values: ["silero", "energy"],
-          description: "silero:神经网络抗噪(推荐);energy:轻量能量检测",
+          description: T.setup.vadDesc,
         },
         {
           id: "voice",
-          label: "TTS 音色",
+          label: T.setup.ttsVoice,
           currentValue: labelVoice(config.voice),
           values: ttsVoiceChoices(config).map(labelVoice),
-          description: "Stepfun 套餐 7 个音色 + 自定义克隆音色(在 ~/.rva/config.json 的 customVoices 里增删 voice ID)",
+          description: T.setup.ttsVoiceDesc,
         },
         {
           id: "llmModel",
-          label: "Stepfun 模型",
+          label: T.setup.stepfunModel,
           currentValue: config.llmModel,
           // 手改 config.json 填了列表外的模型名时也列出,避免选项里找不到当前值。
           values: (STEPFUN_LLM_MODELS as readonly string[]).includes(config.llmModel)
             ? [...STEPFUN_LLM_MODELS]
             : [config.llmModel, ...STEPFUN_LLM_MODELS],
-          description:
-            "cascading 的输入理解;三条线路的汇报摘要与记忆压缩也用它(默认 step-3.7-flash),重启生效",
+          description: T.setup.stepfunModelDesc,
         },
       ];
     case "realtime":
       return [
         {
           id: "realtimeVad",
-          label: "断句模式",
+          label: T.setup.turnDetection,
           currentValue: config.realtimeVad === "server" ? "server_vad" : "semantic_vad",
           values: ["server_vad", "semantic_vad"],
-          description:
-            "server:静音断句,播报可打断(默认,文档背书);semantic:语义断句更稳,打断无文档保证(观察中)",
+          description: T.setup.turnDetectionDesc,
         },
         {
           id: "realtimeVoice",
-          label: "音色",
+          label: T.setup.voice,
           currentValue: config.realtimeVoice,
           values: [...REALTIME_VOICES],
-          description: "OpenAI 实时语音音色(默认 marin)",
+          description: T.setup.realtimeVoiceDesc,
         },
       ];
     case "live":
       return [
         {
           id: "liveVoice",
-          label: "音色",
+          label: T.setup.voice,
           currentValue: config.liveVoice,
           values: [...LIVE_VOICES],
-          description: "gpt-live-1.1 音色(默认 marin):realtime 10 个 + Live 专属 21 个(含德/法/日/韩等语种音色);与 realtime 音色独立",
+          description: T.setup.liveVoiceDesc,
         },
       ];
   }
@@ -144,30 +151,30 @@ function lineSummary(line: Line, config: RvaUserConfig): string {
 
 const LINES: readonly Line[] = ["cascading", "realtime", "live"];
 const LINE_DESCRIPTIONS: Record<Line, string> = {
-  cascading: "Stepfun 级联:VAD · TTS 音色 · Stepfun 模型",
-  realtime: "OpenAI 实时语音:断句模式 · 音色",
-  live: "gpt-live-1.1 全双工:音色",
+  cascading: T.setup.cascadingDesc,
+  realtime: T.setup.realtimeDesc,
+  live: T.setup.liveDesc,
 };
 
 function lineLabel(line: Line, config: RvaUserConfig): string {
-  return `${line} 设置${config.voiceBackend === line ? "(当前)" : ""}`;
+  return `${T.setup.lineSettings(line)}${config.voiceBackend === line ? T.setup.current : ""}`;
 }
 
 function labelItems(config: RvaUserConfig): SettingItem[] {
   return [
     {
       id: "userLabel",
-      label: "你的称呼",
-      currentValue: config.userLabel,
-      values: ["你", "我"],
-      description: "对话历史里你的显示名(默认 你);手改 config.json 可填任意值",
+      label: T.setup.userLabel,
+      currentValue: resolveUserLabel(config),
+      values: [T.labels.you, T.labels.me],
+      description: T.setup.userLabelDesc,
     },
     {
       id: "agentLabel",
-      label: "Agent 称呼",
+      label: T.setup.agentLabel,
       currentValue: agentLabelDisplay(config),
-      values: ["RVA", "跟随 Agent", "Pi", "Claude"],
-      description: "对话历史里 Agent 的显示名(默认 RVA);手改 config.json 可填任意值",
+      values: ["RVA", T.labels.followAgent, "Pi", "Claude"],
+      description: T.setup.agentLabelDesc,
     },
   ];
 }
@@ -185,21 +192,20 @@ interface SetupExtras {
 }
 
 function piModelItem(piModels: PiModelChoices | null): SettingItem {
-  const description =
-    "后台 Agent 为 pi 时用的模型(写入 ~/.rva/pi/settings.json);运行中 /model 也能切。刚填的 key 重开 setup 后才进列表";
+  const description = T.setup.piModelDesc;
   if (!piModels || piModels.available.length === 0) {
     return {
       id: "piModel",
-      label: "Pi 模型",
-      currentValue: piModels?.current ?? "(无可用模型)",
-      description: `${description}。当前没有已配 key 的模型,跑 rva doctor 看缺什么`,
+      label: T.setup.piModel,
+      currentValue: piModels?.current ?? T.setup.piModelNone,
+      description: `${description}${T.common.sentenceSep}${T.setup.piModelNoneDesc}`,
     };
   }
   const { current, available } = piModels;
   return {
     id: "piModel",
-    label: "Pi 模型",
-    currentValue: current ?? "(未设置)",
+    label: T.setup.piModel,
+    currentValue: current ?? T.setup.notSetParen,
     values: current && !available.includes(current) ? [current, ...available] : available,
     description,
   };
@@ -208,19 +214,20 @@ function piModelItem(piModels: PiModelChoices | null): SettingItem {
 function keyStatus(spec: KeySpec, edits: KeyEdits): string {
   if (edits.has(spec.name)) {
     const v = edits.get(spec.name);
-    if (v == null) return "待删除";
-    return spec.secret ? "待保存(已填写)" : `待保存 ${v}`;
+    if (v == null) return T.setup.keyDelete;
+    return spec.secret ? T.setup.keyPendingSecret : T.setup.keyPending(v);
   }
   const source = keySource(spec.name);
-  if (!source) return "未设置";
-  return spec.secret ? `已设置 · ${source}` : `${process.env[spec.name]} · ${source}`;
+  if (!source) return T.setup.keyNotSet;
+  const from = keySourceLabel(source);
+  return spec.secret ? T.setup.keySet(from) : `${process.env[spec.name]} · ${from}`;
 }
 
 function keysSummary(edits: KeyEdits): string {
   const set = RVA_KEY_SPECS.filter((spec) =>
     edits.has(spec.name) ? edits.get(spec.name) != null : keySource(spec.name) !== null,
   ).length;
-  return `${set}/${RVA_KEY_SPECS.length} 已设置${edits.size > 0 ? " · 有修改" : ""}`;
+  return T.setup.keysSummary(set, RVA_KEY_SPECS.length, edits.size > 0);
 }
 
 /**
@@ -256,7 +263,7 @@ class KeyInputView implements Component {
   render(width: number): string[] {
     const value = this.input.getValue();
     const field = this.spec.secret
-      ? [`> ${"•".repeat(Math.min(value.length, 32))}${value.length > 0 ? ` ${C.dim}(${value.length} 字符)${C.reset}` : ""}`]
+      ? [`> ${"•".repeat(Math.min(value.length, 32))}${value.length > 0 ? ` ${C.dim}${T.setup.chars(value.length)}${C.reset}` : ""}`]
       : this.input.render(width);
     return [
       `${C.bold}${C.cyan}› ${this.spec.label}(${this.spec.name})${C.reset}`,
@@ -264,7 +271,7 @@ class KeyInputView implements Component {
       "",
       ...field,
       "",
-      `${C.dim}粘贴后回车 · 留空回车 = 删除该项 · Esc 取消${C.reset}`,
+      `${C.dim}${T.setup.keyInputHint}${C.reset}`,
     ].map((line) => truncateToWidth(line, width));
   }
 }
@@ -302,65 +309,63 @@ function buildItems(
   return [
     {
       id: "mode",
-      label: "启动模式",
-      currentValue: config.mode === "voice" ? "语音" : "文本",
-      values: ["语音", "文本"],
-      description: "语音:说话交互(需麦克风);文本:打字输入",
+      label: T.setup.mode,
+      currentValue: config.mode === "voice" ? T.setup.modeVoice : T.setup.modeText,
+      values: [T.setup.modeVoice, T.setup.modeText],
+      description: T.setup.modeDesc,
     },
     {
       id: "voiceBackend",
-      label: "语音线路",
+      label: T.setup.backend,
       currentValue: config.voiceBackend,
       values: [...LINES],
-      description:
-        "cascading:Stepfun 级联(默认);realtime:OpenAI 实时语音;live:gpt-live-1.1 全双工(两者都需环境变量 RVA_OPENAI_API_KEY,live 按时长计费)",
+      description: T.setup.backendDesc,
     },
     {
       id: "aec",
-      label: "回声消除 AEC",
-      currentValue: config.aec ? "启用" : "禁用",
-      values: ["启用", "禁用"],
-      description: "三条线路通用。启用 Chrome 回声消除(推荐);禁用降级 sox,可能回声",
+      label: T.setup.aec,
+      currentValue: config.aec ? T.setup.on : T.setup.off,
+      values: [T.setup.on, T.setup.off],
+      description: T.setup.aecDesc,
     },
     {
       id: "llmReasoning",
-      label: "对话层推理强度",
+      label: T.setup.llmReasoning,
       currentValue: config.llmReasoning,
       values: [...REASONING_LEVELS],
-      description:
-        "cascading 的输入理解 + 汇报摘要;realtime 映射为其推理档位;live 无此参数。Stepfun 仅 low|medium|high(高档自动降级),运行时 /effort 可改",
+      description: T.setup.llmReasoningDesc,
     },
     {
       id: "agentProvider",
-      label: "后台 Agent",
+      label: T.setup.agent,
       currentValue: config.agentProvider === "pi" ? "pi" : "claude",
       values: ["claude", "pi"],
-      description: "claude:Claude Code(默认);pi:earendil 编码 Agent。三条线路共用",
+      description: T.setup.agentDesc,
     },
     {
       id: "reasoning",
-      label: "Agent 推理强度",
+      label: T.setup.reasoning,
       currentValue: config.reasoning,
       values: [...REASONING_LEVELS],
-      description: "后台 Agent(Pi/Claude)的任务思考深度,low 最快 → max 最深",
+      description: T.setup.reasoningDesc,
     },
     piModelItem(extras.piModels),
     {
       id: "__keys",
-      label: "API Key ›",
+      label: `${T.setup.keysTitle} ›`,
       currentValue: keysSummary(keyEdits),
-      description: "语音层 / OpenAI / Claude 的 key,保存到 ~/.rva/keys.env(shell 环境变量优先)",
-      submenu: submenu("API Key", () => keyItems(keyEdits), () => keysSummary(keyEdits)),
+      description: T.setup.keysDesc,
+      submenu: submenu(T.setup.keysTitle, () => keyItems(keyEdits), () => keysSummary(keyEdits)),
     },
     {
       id: "__labels",
-      label: "显示称呼 ›",
-      currentValue: `${config.userLabel} / ${agentLabelDisplay(config)}`,
-      description: "对话历史里你和 Agent 的显示名",
+      label: `${T.setup.labelsTitle} ›`,
+      currentValue: `${resolveUserLabel(config)} / ${agentLabelDisplay(config)}`,
+      description: T.setup.labelsDesc,
       submenu: submenu(
-        "显示称呼",
+        T.setup.labelsTitle,
         () => labelItems(get()),
-        () => `${get().userLabel} / ${agentLabelDisplay(get())}`,
+        () => `${resolveUserLabel(get())} / ${agentLabelDisplay(get())}`,
       ),
     },
     ...LINES.map(
@@ -370,26 +375,33 @@ function buildItems(
         currentValue: lineSummary(line, config),
         description: LINE_DESCRIPTIONS[line],
         submenu: submenu(
-          `${line} 设置`,
+          T.setup.lineSettings(line),
           () => lineItems(line, get()),
           () => lineSummary(line, get()),
         ),
       }),
     ),
+    {
+      id: "language",
+      label: T.setup.language,
+      currentValue: languageDisplay(config.language),
+      values: LANG_SETTINGS.map(languageDisplay),
+      description: T.setup.languageDesc,
+    },
     // 动作项:单元素 values 让 Enter/Space 触发 onChange,在 runSetupMenu 里拦截退出。
     {
       id: "__save",
-      label: "保存并退出",
+      label: T.setup.save,
       currentValue: "",
-      values: ["保存"],
-      description: "应用以上修改,写入 ~/.rva/config.json 与 keys.env",
+      values: [T.setup.saveValue],
+      description: T.setup.saveDesc,
     },
     {
       id: "__discard",
-      label: "放弃修改并退出",
+      label: T.setup.discard,
       currentValue: "",
-      values: ["退出"],
-      description: "不保存任何修改,保持原配置",
+      values: [T.setup.discardValue],
+      description: T.setup.discardDesc,
     },
   ];
 }
@@ -398,9 +410,9 @@ function buildItems(
 function applyChange(config: RvaUserConfig, id: string, displayValue: string): RvaUserConfig {
   switch (id) {
     case "mode":
-      return { ...config, mode: displayValue === "语音" ? "voice" : "text" };
+      return { ...config, mode: displayValue === T.setup.modeVoice ? "voice" : "text" };
     case "aec":
-      return { ...config, aec: displayValue === "启用" };
+      return { ...config, aec: displayValue === T.setup.on };
     case "vad":
       return { ...config, vad: displayValue === "silero" ? "silero" : "energy" };
     case "voiceBackend":
@@ -425,7 +437,7 @@ function applyChange(config: RvaUserConfig, id: string, displayValue: string): R
     case "agentProvider":
       return { ...config, agentProvider: displayValue === "pi" ? "pi" : "claude" };
     case "voice": {
-      // displayValue 是中文名,反查 voice ID。
+      // displayValue 是显示名,反查 voice ID。
       const voiceId = ttsVoiceChoices(config).find((v) => labelVoice(v) === displayValue);
       return voiceId ? { ...config, voice: voiceId } : config;
     }
@@ -444,8 +456,10 @@ function applyChange(config: RvaUserConfig, id: string, displayValue: string): R
     case "agentLabel":
       return {
         ...config,
-        agentLabel: displayValue === "跟随 Agent" ? "auto" : displayValue,
+        agentLabel: displayValue === T.labels.followAgent ? "auto" : displayValue,
       };
+    case "language":
+      return { ...config, language: LANG_SETTINGS.find((l) => languageDisplay(l) === displayValue) ?? "auto" };
     default:
       return config;
   }
@@ -481,7 +495,7 @@ class SubmenuView implements Component {
       [
         new Text(`› ${title}`, 0, 0, (t) => `${C.bold}${C.cyan}${t}${C.reset}`),
         list,
-        new Text("Esc 返回上一级", 0, 0, (t) => `${C.dim}${t}${C.reset}`),
+        new Text(T.setup.back, 0, 0, (t) => `${C.dim}${t}${C.reset}`),
       ],
       { gap: 1 },
     );
@@ -514,8 +528,8 @@ export async function runSetupMenu(
     const terminal = new ProcessTerminal();
     const tui = new TuiMainScreen(terminal);
 
-    const title = new Text("rva 配置(↑↓ 选择 · Enter/Space 切换值)", 0, 0, (t) => `${C.bold}${C.cyan}${t}${C.reset}`);
-    const hint = new Text("› 项按 Enter 进入子菜单 · 完成后移到「保存并退出」按 Enter · Esc/Ctrl+C 放弃修改", 0, 0, (t) => `${C.dim}${t}${C.reset}`);
+    const title = new Text(T.setup.title, 0, 0, (t) => `${C.bold}${C.cyan}${t}${C.reset}`);
+    const hint = new Text(T.setup.hint, 0, 0, (t) => `${C.dim}${t}${C.reset}`);
 
     const done = (persisted: boolean) => {
       removeInput();
@@ -611,7 +625,7 @@ export async function runSetupCommand(saved: RvaUserConfig): Promise<void> {
   const { config, extras, saved: persisted } = await runSetupMenu(saved, piModels);
   const { keyEdits, piModel } = extras;
   if (!persisted) {
-    process.stdout.write("\n已放弃修改,配置保持不变。\n");
+    process.stdout.write(`\n${T.setup.discarded}\n`);
     return;
   }
   // key 先写、各自报告:此前 config 先写,keys.env 写失败时异常冒到 main 报「启动失败」,
@@ -623,29 +637,27 @@ export async function runSetupCommand(saved: RvaUserConfig): Promise<void> {
       () => true,
       (err: unknown) => {
         failed.push(what);
-        process.stdout.write(`${what}保存失败:${errMsg(err)}\n`);
+        process.stdout.write(`${T.setup.saveFailed(what, errMsg(err))}\n`);
         return false;
       },
     );
-  if (keyEdits.size > 0 && (await save("API key(~/.rva/keys.env)", () => saveKeys(keyEdits)))) {
-    process.stdout.write("API key 已保存到 ~/.rva/keys.env\n");
+  if (keyEdits.size > 0 && (await save(T.setup.whatKeys, () => saveKeys(keyEdits)))) {
+    process.stdout.write(`${T.setup.keysSaved}\n`);
     const shadowed = shadowedByShell(keyEdits.keys());
     if (shadowed.length > 0) {
-      process.stdout.write(
-        `注意:${shadowed.join("、")} 运行时以 shell 环境变量为准(ANTHROPIC_* 在 shell 已有 Claude 认证时整组用 shell 的),这次填的不会生效。\n`,
-      );
+      process.stdout.write(`${T.setup.shadowed(shadowed.join(T.common.listSep))}\n`);
     }
   }
-  if (await save("配置(~/.rva/config.json)", () => saveUserConfig(config))) {
-    process.stdout.write("配置已保存到 ~/.rva/config.json\n");
+  if (await save(T.setup.whatConfig, () => saveUserConfig(config))) {
+    process.stdout.write(`${T.setup.configSaved}\n`);
   }
-  if (piModel && (await save("Pi 模型", () => setPiDefaultModel(piModel)))) {
-    process.stdout.write(`Pi 模型已设为 ${piModel}\n`);
+  if (piModel && (await save(T.setup.whatPiModel, () => setPiDefaultModel(piModel)))) {
+    process.stdout.write(`${T.setup.piModelSaved(piModel)}\n`);
   }
   if (failed.length > 0) {
-    process.stdout.write(`${failed.join("、")}没有保存,其余已保存;重新运行 rva setup 再填一次。\n`);
+    process.stdout.write(`${T.setup.someFailed(failed.join(T.common.listSep))}\n`);
     process.exitCode = 1;
     return;
   }
-  process.stdout.write("下次直接运行 rva 即可使用;不确定是否就绪可运行 rva doctor。\n");
+  process.stdout.write(`${T.setup.next}\n`);
 }

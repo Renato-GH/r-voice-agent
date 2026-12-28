@@ -46,6 +46,7 @@ import { upsample24to48 } from "../audio/resample.js";
 import { PlaybackChunker } from "../audio/playback-merge.js";
 import { AEC_SAMPLE_RATE, LIVE_WS_BASE } from "../config.js";
 import { errMsg } from "../errors.js";
+import { T } from "../i18n/index.js";
 import {
   type RealtimeSocket,
   openWebSocket,
@@ -386,7 +387,7 @@ export class LiveBackend implements LiveConversationBackend {
       {
         connectSocket: () => (opts.connectSocket ? opts.connectSocket() : this.defaultConnect()),
         // session.start 被拒只回 error 不关 socket,只能自己掐表。
-        timeoutMessage: "连接超时:未收到会话启动确认(session.started)",
+        timeoutMessage: T.voice.timeoutLive,
         // Live 无 session.created:open 即发配置,首条消息就是 session.start。
         onOpen: () => this.send(this.buildSessionStart()),
         onServerEvent: (ev) => this.handleServerEvent(ev),
@@ -555,7 +556,7 @@ export class LiveBackend implements LiveConversationBackend {
         }
         // 服务端终结(expired/content/remote_hangup 等):自愈 = 重连新会话 +
         // 种子重建(僵尸会话自愈模式;断线还有 connection_lost)。
-        this.errorCb?.(`语音会话已被服务端结束(${reason}),正在重建。`);
+        this.errorCb?.(T.voice.endedByServer(reason));
         this.session.handleDisconnect();
         return;
       }
@@ -863,7 +864,7 @@ export class LiveBackend implements LiveConversationBackend {
     if (!this.session.running) return; // start() 连接时种子随 session.start 携带
     if (this.session.sessionId) {
       // 已有会话 → 种子重建(重连新会话)。
-      void this.session.reconnect("种子重建");
+      void this.session.reconnect(T.voice.reasonSeed);
     }
   }
 
@@ -882,7 +883,7 @@ export class LiveBackend implements LiveConversationBackend {
     // 等它落地后再发起一次全新重连,保证 /clear 后的会话一定不带旧上下文
     // (多一次会话churn可接受,频率 = /clear 撞上重连握手)。
     await this.session.settleReconnect();
-    await this.session.reconnect("/clear 重置");
+    await this.session.reconnect(T.voice.reasonClear);
   }
 
   getUsage(): LiveUsageSnapshot {
@@ -987,7 +988,7 @@ export class LiveBackend implements LiveConversationBackend {
   private revive(): void {
     void this.start().catch((err) => {
       const msg = errMsg(err);
-      this.errorCb?.(`会话重连失败: ${msg}`);
+      this.errorCb?.(T.voice.reconnectFailed(msg));
     });
   }
 
@@ -1053,7 +1054,7 @@ export class LiveBackend implements LiveConversationBackend {
   /** 采音流自身死亡:拆管道 + 上报;WS 会话保留、下行仅投影 transcript。 */
   private onCaptureDead(reason: string): void {
     void this.stopAudioPipeline();
-    this.errorCb?.(`语音采集中断: ${reason};会话保留(文字回复),/voice off→on 可重开语音`);
+    this.errorCb?.(T.voice.captureStoppedSession(reason));
     if (this._state !== "thinking") this.setState("idle");
   }
 

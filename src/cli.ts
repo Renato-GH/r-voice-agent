@@ -61,6 +61,7 @@ import {
   ensureUserConfig,
   saveUserConfig,
   resolveAgentLabel,
+  resolveUserLabel,
   isRvaReasoning,
   REASONING_LEVELS,
   RVA_SESSION_PATH_LEGACY,
@@ -76,37 +77,7 @@ import { runDoctor } from "./doctor.js";
 import { loadKeysFile } from "./rva-keys.js";
 import { loadRealtimeApiKey, mapToRealtimeEffort, AEC_SAMPLE_RATE, SAMPLE_RATE } from "./config.js";
 import { errMsg } from "./errors.js";
-
-const HELP_TEXT = `rva — Renato Voice Agent(语音驱动的编码 Agent)
-
-用法:
-  rva [选项]
-
-子命令:
-  setup                 交互式配置向导(模式/AEC/VAD/Agent/音色/推理/API Key),写入 ~/.rva/
-  doctor                检查运行环境与 API key 是否就绪
-
-选项:
-  --text, -t           本次强制文本模式(不启动音频,不持久化;会话中 /voice 可随时开启语音)
-  --no-aec             禁用 AEC,用 sox 驱动(默认 Chrome AEC)
-  --vad <type>         VAD 类型:silero(默认) | energy
-  --agent <provider>   Agent 后端:pi | claude(覆盖配置)
-  --help, -h           显示此帮助
-  --version, -v        显示版本号
-
-VAD 参数(环境变量):
-  RVA_VAD_POS_THRESHOLD   语音概率上限(silero 默认 0.6)
-  RVA_VAD_NEG_THRESHOLD   静音概率下限(silero 默认 0.4)
-  RVA_VAD_MIN_SPEECH_FRAMES  持续多少帧发 speech_start(silero 默认 8)
-  RVA_VAD_REDEMPTION_FRAMES  静音多少帧发 speech_end(silero 默认 48≈1.5s)
-
-示例:
-  rva                    按 setup 配置的启动模式进入(语音 = silero VAD + AEC)
-  rva --text             本次强制文本模式
-  rva --agent pi         强制用 Pi Agent
-  rva setup              配置向导(改完保存不进入主界面)
-  rva doctor             换电脑后先跑一遍,看缺什么
-`;
+import { T } from "./i18n/index.js";
 
 // ── Realtime 装配常量:instructions + 工具定义见 src/voice/realtime-instructions.ts ──
 
@@ -302,7 +273,7 @@ async function selectAudioDriver(useAec: boolean): Promise<AudioDriver> {
   const probe = await sox.probe();
   if (!probe.captureAvailable || !probe.playbackAvailable) {
     throw new Error(
-      `音频设备不可用(录音:${probe.captureDevice ?? "无"},播放:${probe.playbackDevice ?? "无"})。macOS: brew install sox`,
+      T.cli.audioUnavailable(probe.captureDevice ?? T.common.none, probe.playbackDevice ?? T.common.none),
     );
   }
   return sox;
@@ -311,14 +282,14 @@ async function selectAudioDriver(useAec: boolean): Promise<AudioDriver> {
 /** VAD 降级提示(silero 失败回退 energy 时,启动与 /voice 懒初始化两处共用)。 */
 function noteVadFallback(stream: ConversationStream): void {
   stream.addAgent(
-    "[语音] silero VAD 初始化失败,已降级为 energy VAD(嘈杂环境切轮准确度可能下降;可显式 --vad energy 指定)。",
+    T.cli.vadFallback,
   );
 }
 
 /** Realtime 无 AEC 警告:sox 直连听见自己的播报 = 自我打断死循环风险。 */
 function noteNoAecWarning(stream: ConversationStream): void {
   stream.addAgent(
-    "[语音] 警告:未启用 AEC(sox 直连)。realtime 模式下 RVA 会听见自己的播报,可能导致自我打断死循环——建议开 AEC 或用 cascading 后端。",
+    T.cli.noAecWarning,
   );
 }
 
@@ -442,7 +413,7 @@ function updateTaskBadge(ctx: AppContext): void {
   }
   const sec = Math.max(0, Math.floor((Date.now() - snap.startedAt) / 1000));
   const elapsed = sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m${sec % 60}s`;
-  ctx.footerPane.setTaskBadge(`⚙ 任务 ${elapsed}`);
+  ctx.footerPane.setTaskBadge(T.cli.taskBadge(elapsed));
 }
 
 /** 任务自然完成/失败的播报与时间线记录(interrupted 不回调,TaskRunner 保证)。 */
@@ -566,7 +537,7 @@ function rebuildAgentBridge(ctx: AppContext): void {
 async function switchAgent(ctx: AppContext, provider: AgentProvider): Promise<void> {
   if (ctx.agentSwitching) return;
   if (provider === ctx.userConfig.agentProvider) {
-    ctx.conversationStream.addAgent(`[Agent] 当前已是 ${provider}。`);
+    ctx.conversationStream.addAgent(T.cli.agentAlready(provider));
     return;
   }
   ctx.agentSwitching = true;
@@ -582,7 +553,7 @@ async function switchAgent(ctx: AppContext, provider: AgentProvider): Promise<vo
     // --text 等 flag 覆盖意外持久化)。
     ctx.persistedConfig = { ...ctx.persistedConfig, agentProvider: provider };
     await saveUserConfig(ctx.persistedConfig);
-    ctx.conversationStream.addAgent(`[Agent] 已切换到 ${provider}。`);
+    ctx.conversationStream.addAgent(T.cli.agentSwitched(provider));
   } finally {
     ctx.agentSwitching = false;
   }
@@ -596,16 +567,19 @@ function formatStatus(ctx: AppContext): string {
     : ctx.isRealtime
       ? ctx.config.realtimeModel
       : ctx.config.llmModel;
-  const llmRole = backend === "cascading" ? "理解路由 + 记忆压缩" : "汇报摘要 + 记忆压缩";
-  const agentModel = ctx.lastAgentUsage?.model || "(首个任务前未回报)";
-  return [
-    "[状态]",
-    `  语音后端: ${backend} · 对话模型: ${convModel} · 语音${ctx.voiceActive ? "开" : "关"}`,
-    `  LLM 层: ${ctx.config.llmModel}(${llmRole})· 档位: ${llmEffortDisplay(ctx.isLive, ctx.llmEffort)}`,
-    `  Agent: ${ctx.userConfig.agentProvider} · 模型: ${agentModel} · 档位: ${ctx.agentEffort}`,
-    `  会话: ${sessionPathForCwd(process.cwd())}`,
-    `  日志: ${VOICE_LOG_PATH}`,
-  ].join("\n");
+  return T.cli.status({
+    backend,
+    convModel,
+    voiceOn: ctx.voiceActive,
+    llmModel: ctx.config.llmModel,
+    llmRole: backend === "cascading" ? T.cli.llmRoleCascading : T.cli.llmRoleOther,
+    llmEffort: llmEffortDisplay(ctx.isLive, ctx.llmEffort),
+    agent: ctx.userConfig.agentProvider,
+    agentModel: ctx.lastAgentUsage?.model || T.cli.modelNotReported,
+    agentEffort: ctx.agentEffort,
+    session: sessionPathForCwd(process.cwd()),
+    log: VOICE_LOG_PATH,
+  });
 }
 
 /**
@@ -620,7 +594,7 @@ function handleEffortCommand(ctx: AppContext, parts: string[]): void {
   const scopeArg = parts[1];
   if (!scopeArg) {
     ctx.conversationStream.addAgent(
-      `[推理强度] Agent: ${ctx.agentEffort} · LLM: ${ctx.llmEffort}。/effort <level> 同设 · /effort agent|llm <level> 单设`,
+      T.cli.effortCurrent(ctx.agentEffort, ctx.llmEffort),
     );
     return;
   }
@@ -632,7 +606,7 @@ function handleEffortCommand(ctx: AppContext, parts: string[]): void {
   }
   if (!isRvaReasoning(level)) {
     ctx.conversationStream.addAgent(
-      `[用法] /effort <${REASONING_LEVELS.join("|")}> | /effort <agent|llm> <level>。当前 Agent: ${ctx.agentEffort} · LLM: ${llmEffortDisplay(ctx.isLive, ctx.llmEffort)}`,
+      T.cli.effortUsage(REASONING_LEVELS.join("|"), ctx.agentEffort, llmEffortDisplay(ctx.isLive, ctx.llmEffort)),
     );
     return;
   }
@@ -646,9 +620,7 @@ function handleEffortCommand(ctx: AppContext, parts: string[]): void {
       // Live:session.start 字段集无 reasoning 配置位——诚实拒绝,
       // 不静默忽略;底栏对话行也不显档位字段。
       ctx.conversationStream.addAgent(
-        scope === "both"
-          ? `[推理强度] Agent → ${level};LLM 档位 live 后端不支持(GPT-Live 无此配置),已忽略`
-          : `[推理强度] live 后端不支持 LLM 档位(GPT-Live 无此配置)`,
+        scope === "both" ? T.cli.effortLiveAgentOnly(level) : T.cli.effortLiveUnsupported,
       );
       ctx.titlePane.setEffort(ctx.agentEffort, llmEffortDisplay(ctx.isLive, ctx.llmEffort));
       return;
@@ -663,15 +635,15 @@ function handleEffortCommand(ctx: AppContext, parts: string[]): void {
   const scopeLabel =
     scope === "both" ? "Agent + LLM" : scope === "agent" ? "Agent" : "LLM";
   ctx.conversationStream.addAgent(
-    `[推理强度] ${scopeLabel} → ${level}${effortDowngradeNote(ctx, scope, level)}`,
+    T.cli.effortSet(scopeLabel, level, effortDowngradeNote(ctx, scope, level)),
   );
 }
 
 /** /effort 回复的后端差异提示:Stepfun 三档上限;realtime 按映射执行(max→xhigh)。 */
 function effortDowngradeNote(ctx: AppContext, scope: "both" | "agent" | "llm", level: RvaReasoning): string {
   if (scope === "agent") return "";
-  if (ctx.isRealtime) return `(realtime reasoning:${mapToRealtimeEffort(level)})`;
-  return level === "xhigh" || level === "max" ? "(LLM 为 Stepfun,最高 high,按 high 执行)" : "";
+  if (ctx.isRealtime) return T.cli.effortRealtimeNote(mapToRealtimeEffort(level));
+  return level === "xhigh" || level === "max" ? T.cli.effortStepfunNote : "";
 }
 
 /**
@@ -684,18 +656,18 @@ async function handleModelCommand(ctx: AppContext, arg: string | undefined): Pro
   const bridge = ctx.agentBridge;
   if (!bridge.listModels || !bridge.setModel) {
     ctx.conversationStream.addAgent(
-      `[模型] ${bridge.agentName} 的模型由端点配置决定(ANTHROPIC_*),RVA 内不切换。/agent pi 后可用 /model。`,
+      T.cli.modelFixed(bridge.agentName),
     );
     ctx.render();
     return;
   }
   const { current, available } = await bridge.listModels();
   if (!arg) {
-    const lines = available.map((ref, i) => `  ${i + 1}. ${ref}${ref === current ? " ← 当前" : ""}`);
+    const lines = available.map((ref, i) => `  ${i + 1}. ${ref}${ref === current ? T.cli.modelCurrentMark : ""}`);
     ctx.conversationStream.addAgent(
       available.length > 0
-        ? `[模型] ${bridge.agentName} 可选模型:\n${lines.join("\n")}\n/model <序号|provider/id> 切换`
-        : `[模型] 没有可用模型:检查 ~/.rva/pi/models.json 与对应 key(rva doctor)。`,
+        ? T.cli.modelList(bridge.agentName, lines.join("\n"))
+        : T.cli.modelNone,
     );
     ctx.render();
     return;
@@ -704,19 +676,19 @@ async function handleModelCommand(ctx: AppContext, arg: string | undefined): Pro
   if (typeof target !== "string") {
     ctx.conversationStream.addAgent(
       target
-        ? `[模型] "${arg}" 匹配多个:${target.join("、")},请写完整 provider/id。`
-        : `[模型] 没有 "${arg}"。/model 查看可选列表。`,
+        ? T.cli.modelAmbiguous(arg, target.join(T.common.listSep))
+        : T.cli.modelUnknown(arg),
     );
     ctx.render();
     return;
   }
   if (target === current) {
-    ctx.conversationStream.addAgent(`[模型] 当前已是 ${target}。`);
+    ctx.conversationStream.addAgent(T.cli.modelAlready(target));
     ctx.render();
     return;
   }
   await bridge.setModel(target);
-  ctx.conversationStream.addAgent(`[模型] 已切换到 ${target}(设为默认,下次启动沿用)。`);
+  ctx.conversationStream.addAgent(T.cli.modelSwitched(target));
   ctx.render();
 }
 
@@ -749,7 +721,7 @@ function handleClearCommand(ctx: AppContext): void {
       ctx.render();
     })
     .catch(() => {});
-  ctx.conversationStream.addAgent("[会话] 已重置(RVA 记忆 + Agent 会话)。");
+  ctx.conversationStream.addAgent(T.cli.sessionCleared);
   ctx.render();
 }
 
@@ -764,21 +736,21 @@ function handleSlashCommand(ctx: AppContext, text: string): boolean {
   if (cmd === "/agent") {
     const provider = parts[1] as AgentProvider;
     if (provider !== "pi" && provider !== "claude") {
-      ctx.conversationStream.addAgent(`[用法] /agent <pi|claude>。当前: ${ctx.userConfig.agentProvider}`);
+      ctx.conversationStream.addAgent(T.cli.agentUsage(ctx.userConfig.agentProvider));
       return true;
     }
     // catch 兜底:switchAgent 内部 await(saveUserConfig 磁盘满/权限等)抛错时,
     // void 无 catch 会变 unhandledRejection(Node 15+ 默认崩进程)。
     void switchAgent(ctx, provider).catch((err) => {
       const msg = errMsg(err);
-      ctx.conversationStream.handleEvent({ type: "error", message: `Agent 切换出错: ${msg}` });
+      ctx.conversationStream.handleEvent({ type: "error", message: T.cli.agentSwitchFailed(msg) });
       ctx.render();
     });
     return true;
   }
   if (cmd === "/model") {
     void handleModelCommand(ctx, parts[1]).catch((err) => {
-      ctx.conversationStream.addAgent(`[模型] ${errMsg(err)}`);
+      ctx.conversationStream.addAgent(T.cli.modelError(errMsg(err)));
       ctx.render();
     });
     return true;
@@ -839,7 +811,7 @@ function wireLiveTranscript(ctx: AppContext, lv: LiveConversationBackend): void 
       // 未流式渲染(抑制尾巴等)的 done 由 message_end 懒建块补显,同样带标签。
       ctx.conversationStream.handleEvent({ type: "message_end", fullText: chunk.done }, "transcript");
       ctx.timeline.pushAssistant(chunk.done, { silent: true });
-      if (chunk.cancelled) ctx.timeline.pushEvent("(播报被打断)");
+      if (chunk.cancelled) ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
     }
     ctx.render();
   });
@@ -916,7 +888,7 @@ function checkLiveGuardrails(ctx: AppContext): void {
   ) {
     ctx.liveIdleWarned = true;
     ctx.conversationStream.addAgent(
-      "[语音] Live 会话空闲中,仍在按时长计费(约 $3/小时)。不用语音时请退出,或切回 cascading/realtime。",
+      T.cli.liveIdle,
     );
     void speakReply(ctx, "会话空闲中,持续计费中,每小时约三美元。不用时请退出,或按 Esc 后改用键盘。");
     ctx.render();
@@ -927,7 +899,7 @@ function checkLiveGuardrails(ctx: AppContext): void {
   ) {
     ctx.liveSessionWarned = true;
     ctx.conversationStream.addAgent(
-      `[语音] Live 会话已连续运行超过 ${liveSessionWarnMinutes} 分钟(时长计费)。长时间挂机请退出或切回 cascading/realtime。`,
+      T.cli.liveLong(liveSessionWarnMinutes),
     );
     void speakReply(ctx, `这个语音会话已经超过 ${liveSessionWarnMinutes} 分钟了,一直在计费。不需要语音时记得退出。`);
     ctx.render();
@@ -948,7 +920,7 @@ function createLiveConversation(ctx: AppContext): LiveConversationBackend {
   // key」(复用不拆)。
   const lvApiKey = loadRealtimeApiKey();
   if (!lvApiKey) {
-    throw new Error("RVA_OPENAI_API_KEY 未设置(live 后端必需)");
+    throw new Error(T.cli.keyMissing("live"));
   }
   const lv = new LiveBackend({
     config: {
@@ -971,7 +943,7 @@ function createLiveConversation(ctx: AppContext): LiveConversationBackend {
     if (s === "speaking") noteLiveActivity(ctx); // 播报开始 = 活动事件
   });
   lv.onNotice((msg) => {
-    ctx.conversationStream.addAgent(`[语音] ${msg}`);
+    ctx.conversationStream.addAgent(T.cli.voiceNotice(msg));
     ctx.render();
   });
   wireLiveTranscript(ctx, lv);
@@ -991,7 +963,7 @@ function interceptSlash(ctx: AppContext, text: string): boolean {
   if (!text.trimStart().startsWith("/")) return false;
   const handled = handleSlashCommand(ctx, text);
   if (!handled) {
-    ctx.conversationStream.addAgent(`[未知命令] ${text}。输入 /help 查看可用命令`);
+    ctx.conversationStream.addAgent(T.cli.unknownCommand(text));
   }
   ctx.render();
   return true;
@@ -1005,7 +977,7 @@ function interceptSlash(ctx: AppContext, text: string): boolean {
  */
 function startDelegatedTask(ctx: AppContext, label: string, prompt: string): boolean {
   if (!ctx.taskRunner.start(label, prompt)) return false;
-  ctx.timeline.pushEvent(`(已将任务转交编码助手:${label})`);
+  ctx.timeline.pushEvent(`(已将任务转交编码助手:${label})`, { display: T.cli.eventDelegated(label) });
   ctx.render();
   return true;
 }
@@ -1058,7 +1030,7 @@ function wireRealtimeTranscript(ctx: AppContext, rt: RealtimeConversationBackend
       //(主路径之外的两条泄漏)。
       if (ctx.announceInterrupted) {
         ctx.announceInterrupted = false;
-        ctx.timeline.pushEvent("(播报被打断)");
+        ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
       }
       return;
     }
@@ -1078,7 +1050,7 @@ function wireRealtimeTranscript(ctx: AppContext, rt: RealtimeConversationBackend
         // 到下一个无关 response 头上。
         if (ctx.announceInterrupted) {
           ctx.announceInterrupted = false;
-          ctx.timeline.pushEvent("(播报被打断)");
+          ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
         }
         if (id === activeStreamId) activeStreamId = null;
         ctx.render();
@@ -1095,7 +1067,7 @@ function wireRealtimeTranscript(ctx: AppContext, rt: RealtimeConversationBackend
       //(实测断网后只有半句、没有注记;Live 装配层本就按 cancelled 补)。
       if (ctx.announceInterrupted || chunk.cancelled) {
         ctx.announceInterrupted = false;
-        ctx.timeline.pushEvent("(播报被打断)");
+        ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
       }
       if (id === activeStreamId) activeStreamId = null;
       rendered.delete(id); // done 即终结:防 responseId 累积慢泄漏
@@ -1160,7 +1132,7 @@ function wireRealtimeTools(ctx: AppContext, rt: RealtimeConversationBackend): vo
         // 让 function_call 成对,但不 requestResponse——本轮到此为止,不出声。
         // 可见事件行:屏幕上那句"你:"没有回应时,用户知道是被判为非对话。
         rt.sendFunctionResult(call.id, "已保持安静。");
-        ctx.timeline.pushEvent("(未回应:判断不是对助手说的)");
+        ctx.timeline.pushEvent("(未回应:判断不是对助手说的)", { display: T.cli.eventNotAddressed });
         ctx.render();
         return;
       }
@@ -1286,7 +1258,7 @@ async function understandAndRecord(ctx: AppContext, text: string): Promise<strin
       ctx.timeline.pushAssistant(reply);
       ctx.conversationStream.handleEvent({
         type: "error",
-        message: `理解层出错: ${msg}`,
+        message: T.cli.understandingError(msg),
       });
       ctx.render();
       return reply;
@@ -1294,7 +1266,7 @@ async function understandAndRecord(ctx: AppContext, text: string): Promise<strin
     // 理解层出错(空闲):降级直送 Agent(不阻塞用户)。
     ctx.timeline.pushUser(text);
     ctx.timeline.pushEvent(`(理解层出错,输入直送编码助手)`, { silent: true });
-    ctx.conversationStream.handleEvent({ type: "error", message: `理解层出错，直送 agent: ${msg}` });
+    ctx.conversationStream.handleEvent({ type: "error", message: T.cli.understandingErrorDirect(msg) });
     ctx.render();
     if (!ctx.taskRunner.start(text, text)) return null;
     return announceTaskStart(ctx);
@@ -1316,7 +1288,7 @@ function wireStateAndErrors(
     ctx.render();
   });
   conv.onError((msg) => {
-    ctx.conversationStream.handleEvent({ type: "error", message: `语音错误: ${msg}` });
+    ctx.conversationStream.handleEvent({ type: "error", message: T.cli.voiceError(msg) });
     ctx.render();
   });
 }
@@ -1329,7 +1301,7 @@ function createCascadingConversation(ctx: AppContext): VoiceConversationBackend 
   const audioReady = ctx.audio;
   const vadReady = ctx.vad;
   if (!audioReady || !vadReady) {
-    throw new Error("audio/VAD 未初始化(createCascadingConversation 前置条件不满足)");
+    throw new Error(T.cli.audioNotReady);
   }
   const conv = new CascadingBackend({
     config: ctx.config,
@@ -1358,7 +1330,7 @@ function createRealtimeConversation(ctx: AppContext): RealtimeConversationBacken
   // 已在 realtime 分支报错过,到这里为防御性快速失败。
   const rtApiKey = loadRealtimeApiKey();
   if (!rtApiKey) {
-    throw new Error("RVA_OPENAI_API_KEY 未设置(realtime 后端必需)");
+    throw new Error(T.cli.keyMissing("realtime"));
   }
   const rt = new RealtimeBackend({
     config: {
@@ -1383,12 +1355,12 @@ function createRealtimeConversation(ctx: AppContext): RealtimeConversationBacken
     // 已生成完、只剩本地播放尾巴:转写早已落账,立即补(否则标志挂到下一条回复)。
     if (rt.state === "speaking" || rt.state === "thinking") {
       if (rt.generating) ctx.announceInterrupted = true;
-      else ctx.timeline.pushEvent("(播报被打断)");
+      else ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
     }
   });
   wireStateAndErrors(ctx, rt);
   rt.onNotice((msg) => {
-    ctx.conversationStream.addAgent(`[语音] ${msg}`);
+    ctx.conversationStream.addAgent(T.cli.voiceNotice(msg));
     // 逼近 128k:用(已压缩的)权威时间线重建影子会话。
     if (msg === NOTICE_CONTEXT_LIMIT) rt.replayHistory(ctx.timeline.view());
     ctx.render();
@@ -1428,21 +1400,21 @@ async function attachStartupAudio(ctx: AppContext, backend: AudioAttachable): Pr
     ctx.voiceActive = true;
     if (!ctx.userConfig.aec) noteNoAecWarning(ctx.conversationStream);
   } catch (err) {
-    console.error(`音频初始化失败,以文本模式运行(输入 /voice 重试): ${errMsg(err)}`);
+    console.error(T.cli.audioInitFallback(errMsg(err)));
   }
 }
 
 /** /voice on 时按需初始化音频驱动(realtime/live 共用);失败上屏并返回 null。 */
 async function ensureAudio(ctx: AppContext): Promise<AudioDriver | null> {
   if (ctx.audio) return ctx.audio;
-  ctx.conversationStream.addAgent("[语音] 正在初始化音频…");
+  ctx.conversationStream.addAgent(T.cli.initAudio);
   ctx.render();
   try {
     ctx.audio = await selectAudioDriver(ctx.userConfig.aec);
     if (!ctx.userConfig.aec) noteNoAecWarning(ctx.conversationStream);
     return ctx.audio;
   } catch (err) {
-    ctx.conversationStream.handleEvent({ type: "error", message: `语音初始化失败: ${errMsg(err)}` });
+    ctx.conversationStream.handleEvent({ type: "error", message: T.cli.voiceInitFailed(errMsg(err)) });
     ctx.render();
     return null;
   }
@@ -1465,7 +1437,7 @@ async function toggleVoice(ctx: AppContext): Promise<void> {
       if (ctx.voiceActive) {
         rt.setAudioDriver(null, 0);
         setVoiceUi(ctx, false);
-        ctx.conversationStream.addAgent("[语音] 已关闭(会话保持,文字回复)。输入 /voice 重新开启。");
+        ctx.conversationStream.addAgent(T.cli.voiceOffRealtime);
         persistModePreference(ctx, "text");
         ctx.render();
         return;
@@ -1477,11 +1449,11 @@ async function toggleVoice(ctx: AppContext): Promise<void> {
       // 恢复入口——start() 幂等(已运行时 no-op),失败只报错不静默。
       void rt.start().catch((err) => {
         const msg = errMsg(err);
-        ctx.conversationStream.handleEvent({ type: "error", message: `会话连接失败: ${msg}` });
+        ctx.conversationStream.handleEvent({ type: "error", message: T.cli.connectFailed(msg) });
         ctx.render();
       });
       setVoiceUi(ctx, true);
-      ctx.conversationStream.addAgent("[语音] 已开启。");
+      ctx.conversationStream.addAgent(T.cli.voiceOn);
       persistModePreference(ctx, "voice");
       ctx.render();
       return;
@@ -1493,7 +1465,7 @@ async function toggleVoice(ctx: AppContext): Promise<void> {
       if (ctx.voiceActive) {
         lv.setAudioMuted(true);
         setVoiceUi(ctx, false);
-        ctx.conversationStream.addAgent("[语音] 已关闭(会话保持,文字照常;注意 mute 期间仍按时长计费)。输入 /voice 重新开启。");
+        ctx.conversationStream.addAgent(T.cli.voiceOffLive);
         persistModePreference(ctx, "text");
         ctx.render();
         return;
@@ -1506,12 +1478,12 @@ async function toggleVoice(ctx: AppContext): Promise<void> {
       // (start() 幂等,失败只报错不静默)。
       void lv.start().catch((err) => {
         const msg = errMsg(err);
-        ctx.conversationStream.handleEvent({ type: "error", message: `会话连接失败: ${msg}` });
+        ctx.conversationStream.handleEvent({ type: "error", message: T.cli.connectFailed(msg) });
         setVoiceUi(ctx, false);
         ctx.render();
       });
       setVoiceUi(ctx, true);
-      ctx.conversationStream.addAgent("[语音] 已开启。");
+      ctx.conversationStream.addAgent(T.cli.voiceOn);
       persistModePreference(ctx, "voice");
       ctx.render();
       return;
@@ -1521,14 +1493,14 @@ async function toggleVoice(ctx: AppContext): Promise<void> {
       await ctx.conversation.close({ disposeResources: false });
       ctx.conversation = null;
       setVoiceUi(ctx, false);
-      ctx.conversationStream.addAgent("[语音] 已关闭,切换到文本模式。输入 /voice 重新开启。");
+      ctx.conversationStream.addAgent(T.cli.voiceOffCascading);
       persistModePreference(ctx, "text");
       ctx.render();
       return;
     }
     if (!ctx.audio || !ctx.vad) {
       // 文本模式启动后首次开启:现场初始化音频 + VAD。
-      ctx.conversationStream.addAgent("[语音] 正在初始化音频与 VAD…");
+      ctx.conversationStream.addAgent(T.cli.initAudioVad);
       ctx.render();
       try {
         // 串行:先定驱动(可能降级 sox 24k)再按实际采音率建 VAD。
@@ -1541,7 +1513,7 @@ async function toggleVoice(ctx: AppContext): Promise<void> {
         if (vadResult.fellBack) noteVadFallback(ctx.conversationStream);
       } catch (err) {
         const msg = errMsg(err);
-        ctx.conversationStream.handleEvent({ type: "error", message: `语音初始化失败: ${msg}` });
+        ctx.conversationStream.handleEvent({ type: "error", message: T.cli.voiceInitFailed(msg) });
         ctx.render();
         return;
       }
@@ -1549,12 +1521,12 @@ async function toggleVoice(ctx: AppContext): Promise<void> {
     // on:重建 conversation(复用 vad/audio),fire-and-forget start。
     ctx.conversation = createCascadingConversation(ctx);
     setVoiceUi(ctx, true);
-    ctx.conversationStream.addAgent("[语音] 已开启。");
+    ctx.conversationStream.addAgent(T.cli.voiceOn);
     persistModePreference(ctx, "voice");
     ctx.render();
     void ctx.conversation.start().catch((err) => {
       const msg = errMsg(err);
-      ctx.conversationStream.handleEvent({ type: "error", message: `语音启动失败: ${msg}` });
+      ctx.conversationStream.handleEvent({ type: "error", message: T.cli.voiceStartFailed(msg) });
       ctx.render();
     });
   } finally {
@@ -1590,7 +1562,7 @@ function conversationUsage(ctx: AppContext): FooterLayerUsage {
     };
   }
   // cascading:Stepfun 理解层(按轮调用,无会话窗口可显示)。
-  return { model: ctx.config.llmModel, percent: null, contextWindow: null, note: "按轮调用,无会话窗口" };
+  return { model: ctx.config.llmModel, percent: null, contextWindow: null, note: T.cli.cascadingUsageNote };
 }
 
 /**
@@ -1745,7 +1717,7 @@ async function createInitialConversation(ctx: AppContext): Promise<void> {
       if (vadResult.fellBack) noteVadFallback(ctx.conversationStream);
     } catch (err) {
       const msg = errMsg(err);
-      console.error(`音频/VAD 初始化失败,语音不可用(可文本输入): ${msg}`);
+      console.error(T.cli.audioVadInitFailed(msg));
     }
   }
 
@@ -1767,7 +1739,7 @@ async function createInitialConversation(ctx: AppContext): Promise<void> {
       ctx.voiceActive = true;
     } catch (err) {
       const msg = errMsg(err);
-      console.error(`对话层创建失败: ${msg}`);
+      console.error(T.cli.conversationCreateFailed(msg));
     }
   }
 }
@@ -1777,7 +1749,7 @@ async function main(): Promise<void> {
   const args = parseArgs(argv);
 
   if (args.help) {
-    console.log(HELP_TEXT);
+    console.log(T.help);
     return;
   }
   // 与标题栏同源(package.json 单一来源,readVersion 运行时读)——升版本只改
@@ -1811,11 +1783,8 @@ async function main(): Promise<void> {
   // process.exit 路径,SIGKILL 残留由下次启动按 pid 存活判定接管。
   const lock = acquireSessionLock(sessionPathForCwd(process.cwd()));
   if (!lock.ok) {
-    const who = Number.isNaN(lock.pid) ? "另一个正在启动的实例" : `pid ${lock.pid}`;
-    console.error(
-      `当前目录已有 RVA 实例在运行(${who}):同一目录共用一条会话记忆,不能同时开两个。\n` +
-        `如确认没有在运行,删除 ${lock.lockPath} 后重试。`,
-    );
+    const who = Number.isNaN(lock.pid) ? T.cli.lockUnknown : `pid ${lock.pid}`;
+    console.error(T.cli.lockHeld(who, lock.lockPath));
     process.exit(1);
   }
   process.on("exit", lock.release);
@@ -1838,7 +1807,7 @@ async function main(): Promise<void> {
     config = await loadRuntimeConfig(userConfig);
   } catch (err) {
     const msg = errMsg(err);
-    console.error(`配置加载失败: ${msg}`);
+    console.error(T.cli.configLoadFailed(msg));
     process.exit(1);
   }
 
@@ -1847,10 +1816,7 @@ async function main(): Promise<void> {
   const isRealtime = userConfig.voiceBackend === "realtime";
   const isLive = userConfig.voiceBackend === "live";
   if ((isRealtime || isLive) && !loadRealtimeApiKey()) {
-    console.error(
-      `voiceBackend=${userConfig.voiceBackend} 需要环境变量 RVA_OPENAI_API_KEY(严格匹配此名,不回落 OPENAI_API_KEY)。\n` +
-        "运行 rva setup → API Key 填写 OpenAI key(写入 ~/.rva/keys.env),或在 setup 里切回 cascading 线路。",
-    );
+    console.error(T.cli.openaiKeyNeeded(userConfig.voiceBackend));
     process.exit(1);
   }
 
@@ -1867,7 +1833,7 @@ async function main(): Promise<void> {
   // 4. 创建渲染层组件(先创建,后按模式组装挂载)。
   const titlePane = new TitlePane({ config: userConfig });
   const conversationStream = new ConversationStream(
-    userConfig.userLabel,
+    resolveUserLabel(userConfig),
     resolveAgentLabel(userConfig),
   );
   const footerPane = new FooterPane({
@@ -2007,7 +1973,7 @@ async function main(): Promise<void> {
   // 续接提示:重启后模型带着上次记忆(屏幕是空的),显式告知用户避免困惑。
   if (ctx.timeline.size > 0) {
     conversationStream.addAgent(
-      `[会话] 已续接上次对话(${ctx.timeline.size} 条记录)。输入 /clear 重新开始`,
+      T.cli.sessionResumed(ctx.timeline.size),
     );
   }
 
@@ -2061,7 +2027,7 @@ async function main(): Promise<void> {
       const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
       voiceLog("cli", ev, { err: detail });
       try {
-        process.stderr.write(`\nRVA 异常退出(${ev}):${detail}\n`);
+        process.stderr.write(`\n${T.cli.crashed(ev, detail)}\n`);
       } catch {
         // 终端已断开,堆栈已在 voice.log。
       }
@@ -2179,8 +2145,8 @@ async function main(): Promise<void> {
   if (ctx.conversation) {
     void ctx.conversation.start().catch((err) => {
       const msg = errMsg(err);
-      console.error(`对话主循环异常: ${msg}`);
-      conversationStream.handleEvent({ type: "error", message: `语音异常: ${msg}` });
+      console.error(T.cli.conversationLoopFailed(msg));
+      conversationStream.handleEvent({ type: "error", message: T.cli.voiceCrashed(msg) });
       // realtime/live 首连失败:会话从未建立,语音模式显示是空壳——降回文本
       // 模式,/voice 下一次进入 on 分支即重试连接;死会话期间每条文本输入也会
       // 在后端 dispatch 触发重连(此前 voiceActive 卡 true +
@@ -2194,6 +2160,6 @@ async function main(): Promise<void> {
 
 main().catch((err) => {
   const msg = errMsg(err);
-  console.error(`rva 启动失败: ${msg}`);
+  console.error(T.cli.startFailed(msg));
   process.exit(1);
 });

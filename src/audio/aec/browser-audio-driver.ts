@@ -32,6 +32,7 @@ import type {
 import { buildPageHtml } from "./browser-assets.js";
 import { findChrome } from "./find-chrome.js";
 import { voiceLog } from "../../logging/voice-log.js";
+import { T } from "../../i18n/index.js";
 
 // logger shim:用 console 替代原 pino logger。签名兼容 (obj, msg) 和 (msg)。
 // RVA_AEC_DEBUG=1 时输出;默认静默 — TUI 是全屏渲染,stderr 输出会混进对话画面
@@ -69,7 +70,7 @@ const log = {
  */
 const HELPER_DEATH_HINT =
   process.platform === "darwin"
-    ? ";若语音开启约 30 秒就断开,检查 系统设置 → 通用 → 登录项与扩展 → 允许在后台 → Google Chrome 是否已打开"
+    ? T.voice.aecHint
     : "";
 
 /** Browser.close 后等 Chrome 自行退出的上限,超时再进程组强杀(实测约 80ms 退出)。 */
@@ -184,7 +185,7 @@ export class BrowserAudioDriver implements AudioDriver {
         // helper 侧连接死亡:唤醒挂起的 reader(reject,让上层报"采集中断")
         // 并终结后续读取——此前只清 this.sock,流要么永久挂起、要么静默死亡,
         // UI 仍显示聆听。
-        const err = new Error(`AEC 浏览器连接断开(Chrome helper 退出或页面关闭)${HELPER_DEATH_HINT}`);
+        const err = new Error(T.voice.aecDisconnected(HELPER_DEATH_HINT));
         for (const w of this.capturePending) w.reject(err);
         this.capturePending = [];
         this.captureStopped = true;

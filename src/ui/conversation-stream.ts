@@ -18,6 +18,7 @@ import { ANSI as C, getAccentColor, PI_CYAN } from "./colors.js";
 import type { AgentEvent } from "../agent/agent-bridge.js";
 import type { SessionTimeline } from "../agent/session-timeline.js";
 import { stripTerminalControls } from "./terminal-text.js";
+import { T } from "../i18n/index.js";
 
 /**
  * 折叠块(思考流 / Agent 事件块)共用参数:折叠态预览行数、参与 ctrl+o
@@ -29,7 +30,7 @@ const FOLD_BLOCKS_MAX = 100;
 
 /** 折叠态末行提示。 */
 function foldHint(hidden: number): string {
-  return `…(还有 ${hidden} 行,ctrl+o 展开)`;
+  return T.ui.fold(hidden);
 }
 
 /** 登记活跃折叠块,超上限丢最旧。 */
@@ -107,7 +108,7 @@ export class ConversationStream {
       if (e.role === "user") {
         this.addUser(text);
       } else {
-        this.addAgent(e.content);
+        this.addAgent(text);
       }
     });
   }
@@ -149,7 +150,7 @@ export class ConversationStream {
       case "started":
         this.frozenAgentText = "";
         this.openAgentBlock();
-        this.pushAgentLine(`${C.magenta}▸ ${ev.agentName} 开始${C.reset}`);
+        this.pushAgentLine(`${C.magenta}▸ ${T.ui.agentStarted(ev.agentName)}${C.reset}`);
         break;
 
       case "text_delta":
@@ -228,13 +229,13 @@ export class ConversationStream {
 
       case "settled":
         this.endReply("agent");
-        this.pushAgentLine(`${C.dim}  ── 完成 ──${C.reset}`);
+        this.pushAgentLine(`${C.dim}  ── ${T.ui.done} ──${C.reset}`);
         this.closeAgentBlock();
         break;
 
       case "aborted":
         this.endReply("agent");
-        this.pushAgentLine(`${C.yellow}  ── 已打断 ──${C.reset}`);
+        this.pushAgentLine(`${C.yellow}  ── ${T.ui.interrupted} ──${C.reset}`);
         this.closeAgentBlock();
         break;
 
@@ -243,7 +244,7 @@ export class ConversationStream {
         this.endReply("agent");
         this.closeAgentBlock();
         this.container.addChild(
-          new Text(`${C.red}  ✗ 错误: ${ev.message}${C.reset}`, 1, 0),
+          new Text(`${C.red}  ✗ ${T.ui.error(ev.message)}${C.reset}`, 1, 0),
         );
         break;
     }

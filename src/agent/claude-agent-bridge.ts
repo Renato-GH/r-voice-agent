@@ -38,6 +38,7 @@ import {
 import type { AgentBridge, AgentEvent, AgentBridgeOptions, AgentUsage } from "./agent-bridge.js";
 import { summarizeArgs, truncate, AgentEventPump, contentBlocksText, RESULT_SUMMARY_MAX } from "./agent-utils.js";
 import { voiceLog } from "../logging/voice-log.js";
+import { T } from "../i18n/index.js";
 
 /** 认证失败兜底匹配:token 过期/未登录时,SDK 偶发 is_error=false 但 result 文本含这些短语。
  *  窄匹配明确的登录/鉴权失败短语,避免误伤合法 Agent 回复。 */
@@ -50,12 +51,10 @@ const AUTH_FAILURE_RE =
  */
 const FATAL_API_ERRORS: Partial<Record<string, { title: string; hint: string }>> = {
   authentication_failed: {
-    title: "Claude 认证失败",
-    hint:
-      "ANTHROPIC_AUTH_TOKEN 无效,或与 ANTHROPIC_BASE_URL 不是同一家。在 rva setup → API Key 里改好后重启 RVA" +
-      "(shell 里已有 ANTHROPIC_* 认证时整组以 shell 为准,要改 shell 那边)",
+    title: T.agent.claudeAuthTitle,
+    hint: T.agent.claudeAuthHint,
   },
-  billing_error: { title: "Claude 端点报计费错误", hint: "检查该端点账户的余额或套餐" },
+  billing_error: { title: T.agent.claudeBillingTitle, hint: T.agent.claudeBillingHint },
 };
 
 /** abort 兜底:interrupt() 后等 result 的上限,超时手动终结本轮(防 UI 卡死)。 */
@@ -112,8 +111,8 @@ export class ClaudeAgentBridge implements AgentBridge {
   }
 
   async *prompt(text: string): AsyncIterable<AgentEvent> {
-    if (this.disposed) throw new Error("ClaudeAgentBridge 已 dispose");
-    if (this.active) throw new Error("上一轮 prompt 未结束(需先消费完事件流)");
+    if (this.disposed) throw new Error(T.agent.disposed("ClaudeAgentBridge"));
+    if (this.active) throw new Error(T.agent.promptActive);
 
     this.ensureQuery();
     this.active = true;
@@ -296,13 +295,13 @@ export class ClaudeAgentBridge implements AgentBridge {
           for (const ev of this.mapClaudeEvent(msg)) this.events.enqueue(ev);
         }
       } catch {
-        this.onConnectionEnded(convo, "Claude 连接中断");
+        this.onConnectionEnded(convo, T.agent.claudeDisconnected);
         return;
       }
       // 迭代器正常结束:主动 close 时 this.convo 已先置 null/换新,恒等比较不误伤;
       // 仍是当前连接 = 子进程自行退出(exit 0)——此前无终止事件,活跃轮次永久
       // 挂起,死连接也不作废。
-      this.onConnectionEnded(convo, "Claude 连接已结束");
+      this.onConnectionEnded(convo, T.agent.claudeEnded);
     })();
   }
 
@@ -407,7 +406,7 @@ export class ClaudeAgentBridge implements AgentBridge {
         if ((msg as { is_error?: boolean }).is_error === true) {
           // errors[] 常为空,回落 result 文本(如 "Not logged in")——否则只能报笼统错误。
           const m = msg as { errors?: string[]; result?: string };
-          const errMsg = m.errors?.[0] || m.result?.trim() || "Claude 执行出错";
+          const errMsg = m.errors?.[0] || m.result?.trim() || T.agent.claudeFailed;
           return [{ type: "error", message: errMsg }];
         }
         // 兜底:认证失败时 SDK 偶发 is_error=false 但 result 文本为登录提示,
@@ -418,7 +417,7 @@ export class ClaudeAgentBridge implements AgentBridge {
             {
               type: "error",
               message:
-                "Claude 认证失败,请检查 ANTHROPIC_AUTH_TOKEN / ANTHROPIC_BASE_URL 是否正确加载",
+                T.agent.claudeAuthCheck,
             },
           ];
         }

@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 R-Voice Agent (`rva`) is a terminal app for talking to a coding agent. You speak or type a request, a background agent (Pi or Claude Code) does the work in your project folder, and you see every step on screen and hear a short spoken summary.
 
-It is for developers who are comfortable with a terminal, bring their own API keys, and can read Simplified Chinese: the interface and the assistant's default language are Simplified Chinese.
+It is for developers who are comfortable with a terminal and bring their own API keys. The interface is in English and Simplified Chinese. The assistant itself still speaks Simplified Chinese by default: it can talk in another language when you ask it to, but task summaries and a few fixed phrases are always in Chinese.
 
 <!-- Screenshot: add an image of the terminal UI here, e.g. docs/screenshot.png -->
 
@@ -58,7 +58,7 @@ rva
 
 ## API keys
 
-All services are called with your own keys, and **they charge you directly**. Enter keys in `rva setup` → API Key, or set them as environment variables. Environment variables take priority.
+All services are called with your own keys, and **they charge you directly**. Enter keys in `rva setup` → API keys, or set them as environment variables. Environment variables take priority.
 
 | Variable | Needed for |
 |---|---|
@@ -92,6 +92,8 @@ rva doctor                 check environment and keys
 | `/help`, `/quit` | Help, quit |
 
 `Esc` stops speech and cancels the task. `Ctrl+C` twice quits. `Ctrl+O` expands or collapses agent output.
+
+The interface follows your system language. To choose one, use `rva setup` → Language, or set `RVA_LANG` to `en` or `zh`.
 
 Settings are stored in `~/.rva/config.json`. To use your own cloned StepFun voices, add their IDs there and pick one in `rva setup`:
 
@@ -145,7 +147,7 @@ pnpm build && node scripts/verify-components.mjs
 
 The component tests use mocks and need no API keys. `scripts/e2e.sh`, `scripts/e2e-rt.sh` and `scripts/e2e-live.sh` call the real services, cost money, and need `expect`. They temporarily change `~/.rva` and restore it afterwards.
 
-The code has three layers: voice (`src/voice`), agent (`src/agent`) and terminal UI (`src/ui`), wired together in `src/cli.ts`. Code comments are in Chinese.
+The code has three layers: voice (`src/voice`), agent (`src/agent`) and terminal UI (`src/ui`), wired together in `src/cli.ts`. Interface text is in `src/i18n`. Code comments are in Chinese.
 
 ## Maintenance
 

@@ -33,7 +33,8 @@ import { needsVerbatimDelivery, ClaudeAgentBridge } from "../dist/agent/claude-a
 import { PiAgentBridge } from "../dist/agent/pi-agent-bridge.js";
 import { RVA_SLASH_COMMANDS, formatSlashHelp, resolveModelArg } from "../dist/slash-commands.js";
 import { LIVE_VOICES, REALTIME_VOICES } from "../dist/config.js";
-import { normalizeUserConfig, cwdSlug } from "../dist/rva-config.js";
+import { normalizeUserConfig, cwdSlug, resolveUserLabel } from "../dist/rva-config.js";
+import { LANG, langFromTag } from "../dist/i18n/index.js";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { rmSync, readFileSync } from "node:fs";
@@ -45,6 +46,28 @@ let pass = 0, fail = 0;
 const ok = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? "PASS" : "FAIL"} ${name}`); };
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── 界面语言 ──
+{
+  ok("RVA_LANG 决定界面语言", LANG === "zh");
+  ok("langFromTag:中文各种写法 → zh,其他语言 → en,C/POSIX/空 → 无信息",
+    ["zh", "zh-Hans-IT", "zh_CN.UTF-8"].every((t) => langFromTag(t) === "zh") &&
+    ["en-GB", "it_IT.UTF-8", "fr"].every((t) => langFromTag(t) === "en") &&
+    ["", undefined, "C", "C.UTF-8", "POSIX"].every((t) => langFromTag(t) === null));
+  ok("language:合法值保留,缺失或非法 → auto",
+    normalizeUserConfig({ language: "en" }).language === "en" &&
+    normalizeUserConfig({}).language === "auto" && normalizeUserConfig({ language: "fr" }).language === "auto");
+  ok("resolveUserLabel:任一语言的默认称呼 → 当前语言的默认,自填的原样",
+    resolveUserLabel(normalizeUserConfig({ userLabel: "You" })) === "你" &&
+    resolveUserLabel(normalizeUserConfig({ userLabel: "阿澈" })) === "阿澈");
+  const t = new SessionTimeline({ path: join(dir, "i18n.jsonl") });
+  const stream = new ConversationStream("You", "RVA");
+  stream.bindTimeline(t);
+  t.pushEvent("(播报被打断)", { display: "(Speech interrupted)" });
+  const text = strip(stream.container.render(80).join("\n"));
+  ok("事件的 display 只改屏幕,喂模型的内容不变",
+    text.includes("(Speech interrupted)") && !text.includes("播报被打断") && t.view()[0].content === "(播报被打断)");
+}
 
 // ── 落盘 / 加载 / 压缩 ──
 {

@@ -4,7 +4,7 @@
 
 R-Voice Agent（命令名 `rva`）是一个在终端里用语音指挥编码 Agent 的工具。你说话或打字提要求，后台 Agent（Pi 或 Claude Code）在你的项目目录里干活，每一步都显示在屏幕上，做完用语音简短汇报。
 
-它适合习惯用终端、自己有 API key、能看懂简体中文的开发者：界面和助手的默认语言都是简体中文。
+它适合习惯用终端、自己有 API key 的开发者。界面支持英文和简体中文。助手默认说简体中文：你可以要求它换语言，但任务汇报和少数固定用语始终是中文。
 
 <!-- 截图：在这里放终端界面的图片，例如 docs/screenshot.png -->
 
@@ -93,6 +93,8 @@ rva doctor                 检查环境和 key
 
 `Esc` 停止播报并取消任务。连按两次 `Ctrl+C` 退出。`Ctrl+O` 展开或折叠 Agent 输出。
 
+界面语言跟随系统。想固定某一种，可以在 `rva setup` 的「语言」里选，或把环境变量 `RVA_LANG` 设为 `en` 或 `zh`。
+
 设置保存在 `~/.rva/config.json`。想用自己的 StepFun 克隆音色，把 ID 写进去，再到 `rva setup` 里选：
 
 ```json
@@ -145,7 +147,7 @@ pnpm build && node scripts/verify-components.mjs
 
 组件测试使用模拟对象，不需要 API key。`scripts/e2e.sh`、`scripts/e2e-rt.sh`、`scripts/e2e-live.sh` 会调用真实服务并产生费用，还需要 `expect`；它们会临时修改 `~/.rva`，结束后还原。
 
-代码分三层：语音（`src/voice`）、Agent（`src/agent`）、终端界面（`src/ui`），在 `src/cli.ts` 里组装。代码注释是中文。
+代码分三层：语音（`src/voice`）、Agent（`src/agent`）、终端界面（`src/ui`），在 `src/cli.ts` 里组装。界面文案在 `src/i18n`，代码注释是中文。
 
 ## 维护说明
 

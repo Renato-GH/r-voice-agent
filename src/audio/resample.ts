@@ -10,6 +10,7 @@
 
 import { Buffer } from "node:buffer";
 import { AEC_SAMPLE_RATE } from "../config.js";
+import { T } from "../i18n/index.js";
 
 /**
  * 升采样 24kHz → 48kHz(2x):线性插值。
@@ -23,7 +24,7 @@ import { AEC_SAMPLE_RATE } from "../config.js";
 export function upsample24to48(pcm: Buffer): Buffer {
   if (pcm.length & 1) {
     throw new Error(
-      `upsample24to48: 输入长度 ${pcm.length} 为奇数,会破坏字节对齐。调用方必须保证偶数长度。`,
+      T.voice.oddLength(pcm.length),
     );
   }
   const input = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length >>> 1);

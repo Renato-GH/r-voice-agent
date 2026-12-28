@@ -11,6 +11,9 @@
  *   - TTS 整段 HTTP 支持 SSE 流式输出(stream_format:"sse")
  */
 
+import { T } from "./i18n/index.js";
+
+
 // ── Stepfun 端点(全部 Step Plan 路径) ──────────────────────────────
 const STEP_PLAN_HTTP = "https://api.stepfun.ai/step_plan/v1";
 
@@ -56,19 +59,9 @@ export const AVAILABLE_TTS_VOICES = [
   "elegantgentle-female", // 优雅女声(情感陪伴)— 默认
   "livelybreezy-female", // 活泼爽朗(客服)
 ] as const;
-/** 音色中文名映射(启动菜单 / 斜杠命令展示用)。 */
-export const TTS_VOICE_LABELS: Record<string, string> = {
-  "vibrant-youth": "活力青年(有声读物)",
-  "lively-girl": "活泼女孩(有声读物)",
-  "soft-spoken-gentleman": "温文尔雅(有声读物)",
-  "magnetic-voiced-male": "磁性男声(有声读物)",
-  zixinnansheng: "自信男声(情感陪伴)",
-  "elegantgentle-female": "优雅女声(情感陪伴)",
-  "livelybreezy-female": "活泼爽朗(客服)",
-};
-/** 取音色中文名,未知 ID(自定义克隆音色)显示为「自定义 <ID>」。 */
+/** 音色显示名,未知 ID(自定义克隆音色)显示为「自定义 <ID>」。 */
 export function labelVoice(voiceId: string): string {
-  return TTS_VOICE_LABELS[voiceId] ?? `自定义 ${voiceId}`;
+  return T.config.voices[voiceId] ?? T.config.customVoice(voiceId);
 }
 // 默认音色:优雅女声。
 export const TTS_VOICE = "elegantgentle-female";
@@ -298,10 +291,7 @@ export function parseEnvFile(text: string): Map<string, string> {
 export async function loadApiKey(): Promise<string> {
   const key = process.env[STEPFUN_KEY_VAR]?.trim();
   if (!key) {
-    throw new Error(
-      `找不到 Stepfun key:环境变量 ${STEPFUN_KEY_VAR} 未设置。\n` +
-        `运行 rva setup → API Key 填写 ${STEPFUN_KEY_VAR}(写入 ~/.rva/keys.env)。`,
-    );
+    throw new Error(T.config.stepfunKeyMissing(STEPFUN_KEY_VAR));
   }
   return key;
 }

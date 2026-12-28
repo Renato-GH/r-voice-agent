@@ -19,6 +19,7 @@ import { ANSI as C, PI_CYAN, PI_BLUE } from "./colors.js";
 import { RvaLogo } from "./rva-logo.js";
 import { padRight } from "./pad.js";
 import type { RvaUserConfig } from "../rva-config.js";
+import { T } from "../i18n/index.js";
 
 interface PackageJson {
   version?: string;
@@ -45,9 +46,6 @@ export interface TitlePaneOptions {
   config: RvaUserConfig;
 }
 
-/** AI 交互提示:文本与语音模式启动时都显示。 */
-const AI_NOTICE = "你正在和 AI 对话，内容可能出错";
-
 export class TitlePane implements Component {
   private readonly logo = new RvaLogo();
   private readonly version: string;
@@ -73,11 +71,11 @@ export class TitlePane implements Component {
   private get tipsLines(): string[] {
     if (this.mode === "text") {
       return [
-        `${C.dim}回车发送 · esc 打断 · ctrl+c×2 或 ctrl+d 退出 · /help 看命令${C.reset}`,
+        `${C.dim}${T.ui.tipsText}${C.reset}`,
       ];
     }
     return [
-      `${C.dim}说话交互 · esc 打断 · ctrl+c×2 退出 · /help 看命令${C.reset}`,
+      `${C.dim}${T.ui.tipsVoice}${C.reset}`,
     ];
   }
 
@@ -104,11 +102,11 @@ export class TitlePane implements Component {
   /** 配置摘要行:后端 · 模式 · 推理(Agent/LLM 双值);语音模式额外带 VAD。 */
   private get summaryLine(): string {
     const provider = this.agent === "pi" ? "Pi" : "Claude";
-    const modeLabel = this.mode === "text" ? "文本" : "语音";
+    const modeLabel = this.mode === "text" ? T.ui.text : T.ui.voice;
     const parts = [
-      `${PI_CYAN}后端${C.reset} ${provider}`,
-      `${PI_CYAN}模式${C.reset} ${modeLabel}`,
-      `${PI_CYAN}推理${C.reset} Agent:${this.agentEffort} · LLM:${this.llmEffort}`,
+      `${PI_CYAN}${T.ui.backend}${C.reset} ${provider}`,
+      `${PI_CYAN}${T.ui.mode}${C.reset} ${modeLabel}`,
+      `${PI_CYAN}${T.ui.effort}${C.reset} Agent:${this.agentEffort} · LLM:${this.llmEffort}`,
     ];
     if (this.mode === "voice") {
       parts.push(`${PI_CYAN}VAD${C.reset} ${this.config.vad}`);
@@ -192,7 +190,7 @@ export class TitlePane implements Component {
     for (const tip of this.tipsLines) {
       lines.push(padRight(tip, rightW));
     }
-    lines.push(padRight(`${C.dim}${AI_NOTICE}${C.reset}`, rightW));
+    lines.push(padRight(`${C.dim}${T.ui.aiNotice}${C.reset}`, rightW));
     return lines;
   }
 }

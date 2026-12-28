@@ -10,7 +10,6 @@
  *   - 路径从 homedir() 拼,不硬编码
  */
 
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import {
@@ -23,10 +22,11 @@ import {
   LIVE_SESSION_WARN_MINUTES,
   TTS_VOICE,
 } from "./config.js";
+import { DEFAULT_USER_LABELS, T, type LangSetting } from "./i18n/index.js";
+import { RVA_USER_CONFIG_DIR, RVA_USER_CONFIG_PATH } from "./rva-paths.js";
 
 /** 用户配置文件路径:~/.rva/config.json。 */
-export const RVA_USER_CONFIG_DIR = join(homedir(), ".rva");
-export const RVA_USER_CONFIG_PATH = join(RVA_USER_CONFIG_DIR, "config.json");
+export { RVA_USER_CONFIG_DIR, RVA_USER_CONFIG_PATH };
 /** 会话线目录(按 cwd 分线,每项目一条独立 RVA 会话)。 */
 export const RVA_SESSION_DIR = join(RVA_USER_CONFIG_DIR, "sessions");
 /** 日志目录(voice.log 归一 ~/.rva/logs,与 sessions 同构按 cwd 分线)。 */
@@ -146,6 +146,8 @@ export interface RvaUserConfig {
   userLabel: string;
   /** Agent 在对话历史里的显示名(默认 "RVA";"auto" = 跟随 agentProvider)。 */
   agentLabel: string;
+  /** 界面语言(auto = 跟随系统;下次启动生效,环境变量 RVA_LANG 优先)。 */
+  language: LangSetting;
 }
 
 /**
@@ -172,8 +174,9 @@ export const DEFAULT_USER_CONFIG: RvaUserConfig = {
   llmReasoning: "low",
   llmModel: LLM_MODEL,
   agentProvider: "claude",
-  userLabel: "你",
+  userLabel: T.labels.you,
   agentLabel: "RVA",
+  language: "auto",
 };
 
 /**
@@ -304,7 +307,13 @@ export function normalizeUserConfig(partial: Partial<RvaUserConfig>): RvaUserCon
       typeof partial.agentLabel === "string" && partial.agentLabel.length > 0
         ? partial.agentLabel
         : DEFAULT_USER_CONFIG.agentLabel,
+    language: partial.language === "en" || partial.language === "zh" ? partial.language : DEFAULT_USER_CONFIG.language,
   };
+}
+
+/** 用户显示名:仍是某种语言的默认称呼时,显示当前语言的那个;自己填的原样返回。 */
+export function resolveUserLabel(config: RvaUserConfig): string {
+  return DEFAULT_USER_LABELS.includes(config.userLabel) ? T.labels.you : config.userLabel;
 }
 
 /**

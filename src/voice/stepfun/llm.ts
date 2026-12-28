@@ -13,6 +13,7 @@
 
 import { LLM_MODEL, LLM_TIMEOUT_MS, LLM_URL, SYSTEM_PROMPT, type LlmPurpose } from "../../config.js";
 import { voiceLog } from "../../logging/voice-log.js";
+import { T } from "../../i18n/index.js";
 
 export interface ChatMessage {
   role: "user" | "assistant" | "system";
@@ -45,7 +46,7 @@ export interface ChatOptions {
 /** LLM 调用超时错误(与外部 signal 取消、HTTP 错误区分,上屏文案用)。 */
 export class LlmTimeoutError extends Error {
   constructor(readonly timeoutMs: number) {
-    super(`LLM 超时(${Math.round(timeoutMs / 1000)}s 无响应)`);
+    super(T.voice.llmTimeout(Math.round(timeoutMs / 1000)));
     this.name = "LlmTimeoutError";
   }
 }
@@ -142,7 +143,7 @@ async function requestChat(
   };
   const reply = data.choices?.[0]?.message?.content;
   if (!reply) {
-    throw new Error("LLM 响应缺少 choices[0].message.content");
+    throw new Error(T.voice.llmNoContent);
   }
   return reply;
 }

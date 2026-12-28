@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { parseEnvFile, parseEnvLine } from "./config.js";
 import { RVA_USER_CONFIG_DIR } from "./rva-config.js";
+import { T } from "./i18n/index.js";
 
 export const RVA_KEYS_PATH = join(RVA_USER_CONFIG_DIR, "keys.env");
 
@@ -34,26 +35,26 @@ export interface KeySpec {
 export const RVA_KEY_SPECS: readonly KeySpec[] = [
   {
     name: "STEPFUN_RVA_KEY",
-    label: "Stepfun key",
-    description: "必填。cascading 语音识别/合成/理解与三条线路的摘要压缩都用它;Pi 默认模型(Stepfun)也用它",
+    label: T.keys.stepfunLabel,
+    description: T.keys.stepfun,
     secret: true,
   },
   {
     name: "RVA_OPENAI_API_KEY",
     label: "OpenAI key",
-    description: "realtime / live 线路需要;只用 cascading 可不填",
+    description: T.keys.openai,
     secret: true,
   },
   {
     name: "ANTHROPIC_AUTH_TOKEN",
     label: "Claude token",
-    description: "后台 Agent 用 Claude Code 时需要(代理端点的 token,如 Z.ai);用 Pi 可不填",
+    description: T.keys.claudeToken,
     secret: true,
   },
   {
     name: "ANTHROPIC_BASE_URL",
-    label: "Claude 端点",
-    description: "Claude 代理端点地址(如 Z.ai 的 Anthropic 兼容地址);直连 Anthropic 官方留空",
+    label: T.keys.claudeEndpointLabel,
+    description: T.keys.claudeEndpoint,
     secret: false,
   },
 ];
@@ -119,13 +120,17 @@ export async function loadKeysFile(): Promise<void> {
 /** keys.env 里被忽略的非 key 变量名(须在 loadKeysFile 之后调用)。 */
 export const ignoredKeyFileVars = (): readonly string[] => ignoredFromFile;
 
-export type KeySource = "keys.env" | "环境变量" | null;
+export type KeySource = "keys.env" | "env" | null;
 
 /** 变量当前生效值的来源(须在 loadKeysFile 之后调用)。 */
 export function keySource(name: string): KeySource {
   if (appliedFromFile.has(name)) return "keys.env";
-  return hasValue(process.env, name) ? "环境变量" : null;
+  return hasValue(process.env, name) ? "env" : null;
 }
+
+/** 来源的显示文字。 */
+export const keySourceLabel = (source: NonNullable<KeySource>): string =>
+  source === "env" ? T.keys.sourceEnv : source;
 
 /**
  * 写进 keys.env 后运行时仍以 shell 为准的变量(须在 loadKeysFile 之后调用)。
@@ -134,14 +139,9 @@ export function keySource(name: string): KeySource {
  */
 export function shadowedByShell(names: Iterable<string>): string[] {
   return [...names].filter((name) =>
-    name.startsWith(ANTHROPIC_PREFIX) ? claudeGroupFromShell : keySource(name) === "环境变量",
+    name.startsWith(ANTHROPIC_PREFIX) ? claudeGroupFromShell : keySource(name) === "env",
   );
 }
-
-const KEYS_FILE_HEADER = `# RVA API key(rva setup 写入,也可手改;格式 KEY=value,# 开头为注释)
-# shell 环境变量优先,这里只补缺;ANTHROPIC_* 整组生效(shell 已有 Claude 认证时整组忽略)。
-# 只认 ANTHROPIC_* 与 *_KEY / *_TOKEN 变量,其他名字忽略(rva doctor 会列出)。
-`;
 
 /**
  * 一行 `NAME=value`:值含空白、`#` 或引号时加引号,否则 parseEnvLine 读回会把 ` #…` 当行尾注释
@@ -189,7 +189,7 @@ export function upsertEnvText(text: string, updates: ReadonlyMap<string, string 
 export async function saveKeys(updates: ReadonlyMap<string, string | null>, path = RVA_KEYS_PATH): Promise<void> {
   if (updates.size === 0) return;
   await mkdir(dirname(path), { recursive: true });
-  let text = KEYS_FILE_HEADER;
+  let text = T.keys.fileHeader;
   try {
     text = await readFile(path, "utf8");
   } catch (err) {

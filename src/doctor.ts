@@ -9,13 +9,14 @@ import { join } from "node:path";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { RVA_USER_CONFIG_PATH, type RvaUserConfig } from "./rva-config.js";
-import { RVA_KEY_SPECS, RVA_KEYS_PATH, ignoredKeyFileVars, keySource } from "./rva-keys.js";
+import { RVA_KEY_SPECS, RVA_KEYS_PATH, ignoredKeyFileVars, keySource, keySourceLabel } from "./rva-keys.js";
 import { createPiModelRuntime, ensurePiAgentDir } from "./agent/pi-home.js";
 import { findChrome } from "./audio/aec/find-chrome.js";
 import { SoxAudioDriver } from "./audio/sox-driver.js";
 import { readPackageJson } from "./ui/title-pane.js";
 import { padRight } from "./ui/pad.js";
 import { errMsg } from "./errors.js";
+import { T } from "./i18n/index.js";
 
 type Level = "ok" | "warn" | "fail";
 interface Check {
@@ -42,8 +43,8 @@ function checkNode(): Check {
   const actual = process.versions.node;
   if (!min) return { level: "ok", label: "Node", detail: actual };
   return versionAtLeast(actual, min)
-    ? { level: "ok", label: "Node", detail: `${actual}(要求 >= ${min})` }
-    : { level: "fail", label: "Node", detail: `${actual} 太旧,要求 >= ${min}` };
+    ? { level: "ok", label: "Node", detail: T.doctor.nodeOk(actual, min) }
+    : { level: "fail", label: "Node", detail: T.doctor.nodeOld(actual, min) };
 }
 
 async function checkAudio(config: RvaUserConfig): Promise<Check[]> {
@@ -53,13 +54,13 @@ async function checkAudio(config: RvaUserConfig): Promise<Check[]> {
   return [
     chrome
       ? { level: "ok", label: "Chrome(AEC)", detail: chrome }
-      : { level: config.aec ? "fail" : "warn", label: "Chrome(AEC)", detail: "未找到 Google Chrome;回声消除需要它" },
+      : { level: config.aec ? "fail" : "warn", label: "Chrome(AEC)", detail: T.doctor.chromeMissing },
     soxOk
-      ? { level: "ok", label: "sox", detail: "已安装" }
+      ? { level: "ok", label: "sox", detail: T.doctor.installed }
       : {
           level: config.aec ? "warn" : "fail",
           label: "sox",
-          detail: `未安装(brew install sox);${config.aec ? "AEC 不可用时的降级录放音需要" : "关闭 AEC 时录放音需要"}`,
+          detail: T.doctor.soxMissing(config.aec),
         },
   ];
 }
@@ -84,11 +85,11 @@ async function checkKeys(config: RvaUserConfig): Promise<Check[]> {
   for (const spec of RVA_KEY_SPECS) {
     const source = keySource(spec.name);
     if (source) {
-      checks.push({ level: "ok", label: spec.label, detail: `已设置(${source})` });
+      checks.push({ level: "ok", label: spec.label, detail: T.doctor.keySet(keySourceLabel(source)) });
     } else if (keyRequired(spec.name, config)) {
-      checks.push({ level: "fail", label: spec.label, detail: "未设置(当前配置需要)" });
+      checks.push({ level: "fail", label: spec.label, detail: T.doctor.keyNeeded });
     } else {
-      checks.push({ level: "ok", label: spec.label, detail: "未设置(当前配置不需要)" });
+      checks.push({ level: "ok", label: spec.label, detail: T.doctor.keyOptional });
     }
   }
   const ignored = ignoredKeyFileVars();
@@ -96,7 +97,7 @@ async function checkKeys(config: RvaUserConfig): Promise<Check[]> {
     checks.push({
       level: "warn",
       label: "keys.env",
-      detail: `已忽略 ${ignored.join("、")}:只认 ANTHROPIC_* 与 *_KEY / *_TOKEN 变量`,
+      detail: T.doctor.ignoredVars(ignored.join(T.common.listSep)),
     });
   }
   return checks;
@@ -111,18 +112,18 @@ async function checkPi(config: RvaUserConfig): Promise<Check> {
     const provider = settings.getDefaultProvider();
     const modelId = settings.getDefaultModel();
     if (!provider || !modelId) {
-      return { level, label: "Pi 模型", detail: `${join(agentDir, "settings.json")} 未设默认模型` };
+      return { level, label: T.doctor.piLabel, detail: T.doctor.piNoDefault(join(agentDir, "settings.json")) };
     }
     const name = `${provider}/${modelId}`;
     if (!runtime.getModel(provider, modelId)) {
-      return { level, label: "Pi 模型", detail: `${name} 不在 ${join(agentDir, "models.json")} 里` };
+      return { level, label: T.doctor.piLabel, detail: T.doctor.piNotListed(name, join(agentDir, "models.json")) };
     }
     if (!runtime.hasConfiguredAuth(provider)) {
-      return { level, label: "Pi 模型", detail: `${name} 缺 key(检查 models.json 的 apiKey 引用的变量)` };
+      return { level, label: T.doctor.piLabel, detail: T.doctor.piNoKey(name) };
     }
-    return { level: "ok", label: "Pi 模型", detail: name };
+    return { level: "ok", label: T.doctor.piLabel, detail: name };
   } catch (err) {
-    return { level, label: "Pi 模型", detail: `检查失败:${errMsg(err)}` };
+    return { level, label: T.doctor.piLabel, detail: T.doctor.checkFailed(errMsg(err)) };
   }
 }
 
@@ -135,10 +136,10 @@ export async function runDoctor(config: RvaUserConfig): Promise<number> {
     await checkPi(config),
   ];
   const width = Math.max(...checks.map((c) => visibleWidth(c.label)));
-  console.log(`rva doctor(配置 ${RVA_USER_CONFIG_PATH} · key ${RVA_KEYS_PATH})`);
-  console.log(`当前:${config.voiceBackend} 线路 · 后台 Agent ${config.agentProvider}\n`);
+  console.log(T.doctor.header(RVA_USER_CONFIG_PATH, RVA_KEYS_PATH));
+  console.log(`${T.doctor.current(config.voiceBackend, config.agentProvider)}\n`);
   for (const c of checks) console.log(`  ${MARK[c.level]} ${padRight(c.label, width)}  ${c.detail}`);
   const failed = checks.filter((c) => c.level === "fail").length;
-  console.log(failed > 0 ? `\n${failed} 项需要处理;key 用 rva setup → API Key 填写。` : "\n全部就绪。");
+  console.log(`\n${failed > 0 ? T.doctor.failed(failed) : T.doctor.allOk}`);
   return failed > 0 ? 1 : 0;
 }

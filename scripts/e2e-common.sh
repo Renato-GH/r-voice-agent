@@ -12,6 +12,8 @@
 # 与其余 e2e 共享同一把锁:三者共用活体 ~/.rva,并发会互相污染配置/还原。
 LOCK=/tmp/rva-e2e.lock
 SESSDIR="$HOME/.rva/sessions"; LEGACY="$HOME/.rva/session.jsonl"; CFG="$HOME/.rva/config.json"
+# 断言匹配中文界面,不随跑测试的机器变。
+export RVA_LANG=zh
 BK=""
 rc=0
 

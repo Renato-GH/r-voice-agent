@@ -11,6 +11,7 @@
 import { ASR_SSE_URL, ASR_MODEL, ASR_LANG, SAMPLE_RATE, STEPFUN_STALL_TIMEOUT_MS } from "../../config.js";
 import { withStallTimeout } from "./stall-timeout.js";
 import { postSse } from "./sse.js";
+import { T } from "../../i18n/index.js";
 
 export interface AsrOptions {
   language?: string;
@@ -58,7 +59,7 @@ export async function transcribe(
         finalText = (data.text as string | undefined) ?? fullText;
         return true;
       } else if (etype === "error") {
-        throw new Error(`ASR 错误: ${(data.message as string | undefined) ?? raw}`);
+        throw new Error(T.voice.asrError((data.message as string | undefined) ?? raw));
       }
     }),
   );
