@@ -176,7 +176,7 @@ Examples:
     sourceEnv: "environment variable",
     stepfunLabel: "StepFun key",
     stepfun:
-      "Required. Used by cascading for speech recognition, speech and understanding, by every backend for summaries, and by Pi's default model (StepFun)",
+      "Required. Used by cascading for speech recognition, speech synthesis and understanding, by every backend for summaries, and by Pi's default model (StepFun)",
     openai: "Needed by the realtime and live backends. Not needed if you only use cascading",
     claudeToken: "Needed when the agent is Claude Code (token for a proxy endpoint such as Z.ai). Not needed for Pi",
     claudeEndpointLabel: "Claude endpoint",
@@ -244,7 +244,7 @@ Examples:
       "Used by cascading for understanding, and by every backend for result and memory summaries (default step-3.7-flash). Applies after a restart",
     turnDetection: "Turn detection",
     turnDetectionDesc:
-      "server: splits on silence, speech can be interrupted (default, documented); semantic: splits on meaning, steadier, but interrupting is not documented (still being evaluated)",
+      "server: splits on silence, speech can be interrupted (default, documented); semantic: splits on meaning, steadier, but support for interrupting is not documented (still being evaluated)",
     voice: "Voice",
     realtimeVoiceDesc: "OpenAI realtime voice (default marin)",
     liveVoiceDesc:
@@ -326,7 +326,7 @@ Examples:
     unknownProvider: (p: string) => `Unknown agentProvider: ${p}`,
     claudeAuthTitle: "Claude sign-in failed",
     claudeAuthHint:
-      "ANTHROPIC_AUTH_TOKEN is invalid or does not belong to ANTHROPIC_BASE_URL. Fix it in rva setup → API keys and restart RVA" +
+      "ANTHROPIC_AUTH_TOKEN is invalid or does not work with ANTHROPIC_BASE_URL. Fix it in rva setup → API keys and restart RVA" +
       " (if the shell already has ANTHROPIC_* credentials, those are used as a group, so change them there)",
     claudeAuthCheck: "Claude sign-in failed. Check that ANTHROPIC_AUTH_TOKEN / ANTHROPIC_BASE_URL are loaded correctly",
     claudeBillingTitle: "The Claude endpoint reported a billing error",
