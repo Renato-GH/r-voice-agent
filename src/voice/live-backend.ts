@@ -47,6 +47,7 @@ import { PlaybackChunker } from "../audio/playback-merge.js";
 import { AEC_SAMPLE_RATE, LIVE_WS_BASE } from "../config.js";
 import { errMsg } from "../errors.js";
 import { T } from "../i18n/index.js";
+import { A } from "../i18n/assistant.js";
 import {
   type RealtimeSocket,
   openWebSocket,
@@ -186,7 +187,7 @@ const SEED_TOKENS_PER_CHAR = 0.75;
  * 截断保头部再计入——此前单条超预算直接 break,种子为空,重连后模型完全失忆;只截不跳,保证最新一句仍在上下文里。
  */
 const SEED_ENTRY_MAX_CHARS = Math.floor(SEED_MAX_TOKENS / 4 / SEED_TOKENS_PER_CHAR);
-const SEED_TRUNCATED_MARK = "…(过长已截断)";
+const SEED_TRUNCATED_MARK = A.truncatedSeed;
 
 /** 转写段(聚段器的当前开段;sealed 后按用途分发)。 */
 interface TranscriptSeg {
@@ -775,7 +776,7 @@ export class LiveBackend implements LiveConversationBackend {
     if (!content) return Promise.resolve();
     // 官方无运行中文本通道。thinking 镜像 = 语音模型知情(上下文不断);
     // 任务路由由装配层直接转交 TaskRunner(官方 client-delegation 指引)。
-    this.sendThinking(`用户通过键盘输入:「${content}」`, null);
+    this.sendThinking(A.liveTyped(content), null);
     return Promise.resolve();
   }
 
@@ -928,7 +929,7 @@ export class LiveBackend implements LiveConversationBackend {
     // 2. 取消边界归 app(官方:打断语音不自动取消 backend 工作)。
     this.interruptCb?.("stop");
     // 3. 止语指令(官方语义:可打断当前播报)。
-    this.sendInstructions("用户已叫停。立即停止当前发言,保持安静,等待用户下一步指示。");
+    this.sendInstructions(A.liveStop);
     // 4. 状态回位。
     this.setState(this.audioActive() ? "listening" : "idle");
   }

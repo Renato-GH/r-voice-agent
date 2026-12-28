@@ -4,7 +4,9 @@ English | [简体中文](README.zh-CN.md)
 
 R-Voice Agent (`rva`) is a terminal app for talking to a coding agent. You speak or type a request, a background agent (Pi or Claude Code) does the work in your project folder, and you see every step on screen and hear a short spoken summary.
 
-It is for developers who are comfortable with a terminal and bring their own API keys. The interface is in English and Simplified Chinese. The assistant itself still speaks Simplified Chinese by default: it can talk in another language when you ask it to, but task summaries and a few fixed phrases are always in Chinese.
+It is for developers who are comfortable with a terminal and bring their own API keys. The interface is in English and Simplified Chinese, and the assistant speaks the interface language by default. You can ask it to switch to another language, but task summaries and a few fixed phrases stay in the interface language.
+
+The English prompts have not been tested against the live APIs yet. If the assistant behaves oddly in English, please open an issue.
 
 <!-- Screenshot: add an image of the terminal UI here, e.g. docs/screenshot.png -->
 
@@ -93,7 +95,7 @@ rva doctor                 check environment and keys
 
 `Esc` stops speech and cancels the task. `Ctrl+C` twice quits. `Ctrl+O` expands or collapses agent output.
 
-The interface follows your system language. To choose one, use `rva setup` → Language, or set `RVA_LANG` to `en` or `zh`.
+The interface and the assistant follow your system language. To choose one, use `rva setup` → Language, or set `RVA_LANG` to `en` or `zh`.
 
 Settings are stored in `~/.rva/config.json`. To use your own cloned StepFun voices, add their IDs there and pick one in `rva setup`:
 

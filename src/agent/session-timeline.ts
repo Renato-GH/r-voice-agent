@@ -27,6 +27,7 @@
 
 import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { A } from "../i18n/assistant.js";
 import type { ChatMessage } from "../voice/stepfun/llm.js";
 
 /** 压缩触发阈值:消息总数(含已有摘要条)≥ 此值时触发(沿用 Step-Realtime-CLI 默认 24)。 */
@@ -34,7 +35,7 @@ const COMPACT_THRESHOLD = 24;
 /** 压缩后保留最近 N 条原文(Step-Realtime-CLI 默认 6)。 */
 const COMPACT_KEEP_RECENT = 6;
 /** 摘要消息前缀(识别 + 提示模型这是历史摘要)。 */
-const SUMMARY_PREFIX = "[此前对话摘要]";
+const SUMMARY_PREFIX = A.summaryPrefix;
 
 /** 时间线条目(内存 + 落盘格式;ts/compacted 随 JSONL 持久化)。 */
 export interface TimelineEntry {

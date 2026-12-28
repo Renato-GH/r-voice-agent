@@ -10,6 +10,7 @@
 import type { InputUnderstanding, UnderstandingResult } from "./input-understanding.js";
 import { chat, toStepfunEffort, type ChatMessage } from "../voice/stepfun/llm.js";
 import { SYSTEM_PROMPT } from "../config.js";
+import { LANG } from "../i18n/index.js";
 
 /** [[AGENT: 任务]] 标记正则(允许多余空格)。 */
 const AGENT_RE = /\[\[AGENT:\s*(.+?)\s*\]\]/;
@@ -77,7 +78,9 @@ export class StepfunUnderstanding implements InputUnderstanding {
 // ── 语音汇报摘要(message_end hook) ──────────────────────────
 
 /** 摘要 prompt:压缩到适合语音播报的简短口语。 */
-const SPEECH_SUMMARY_PROMPT = `你是语音播报助手。把输入的内容压缩成适合语音播报的简短中文(1-3 句),保留关键结论,口语化,不要 markdown、不要列表、不要复述代码或细节。如果输入已经足够简短(一两句话),直接返回原文即可。`;
+const SPEECH_SUMMARY_PROMPT = LANG === "zh"
+  ? `你是语音播报助手。把输入的内容压缩成适合语音播报的简短中文(1-3 句),保留关键结论,口语化,不要 markdown、不要列表、不要复述代码或细节。如果输入已经足够简短(一两句话),直接返回原文即可。`
+  : `You prepare text for speech. Condense the input into one to three short sentences of spoken English. Keep the key conclusions, sound conversational, and do not use markdown or lists or repeat code or minor details. If the input is already short (a sentence or two), return it unchanged.`;
 
 /**
  * 把 Agent 回复压缩成适合语音播报的简短口语。

@@ -33,6 +33,7 @@ import { speakStream } from "../voice/stepfun/tts.js";
 import { upsample24to48, toPcm24 } from "../audio/resample.js";
 import { errMsg } from "../errors.js";
 import { T } from "../i18n/index.js";
+import { A } from "../i18n/assistant.js";
 
 export interface CascadingBackendOptions {
   config: RvaConfig;
@@ -274,7 +275,7 @@ export class CascadingBackend implements VoiceConversationBackend {
     // 超长文本截断(Agent 返回大段代码/日志时,全量朗读耗时长且烧配额;全文已在 TUI 显示)。
     const speech =
       text.length > CascadingBackend.TTS_MAX_CHARS
-        ? text.slice(0, CascadingBackend.TTS_MAX_CHARS) + "…（内容过长，已截断）"
+        ? text.slice(0, CascadingBackend.TTS_MAX_CHARS) + A.truncatedForSpeech
         : text;
     this.setState("speaking");
     voiceLog("voice", "tts speak", { chars: speech.length });

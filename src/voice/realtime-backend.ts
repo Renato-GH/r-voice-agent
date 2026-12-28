@@ -37,6 +37,7 @@ import { PlaybackChunker } from "../audio/playback-merge.js";
 import { AEC_SAMPLE_RATE, REALTIME_WS_BASE, REALTIME_TRANSCRIBE_MODEL, REALTIME_TRANSCRIBE_LANGS, type RealtimeReasoningEffort } from "../config.js";
 import { errMsg } from "../errors.js";
 import { T } from "../i18n/index.js";
+import { A } from "../i18n/assistant.js";
 import { SILENCE_TOOL } from "./realtime-instructions.js";
 import {
   type RealtimeSocket,
@@ -416,7 +417,7 @@ export class RealtimeBackend implements RealtimeConversationBackend {
         const item = ev.item as { type?: string; call_id?: string; name?: string; arguments?: string } | undefined;
         if (item?.type === "function_call" && item.call_id) {
           voiceLog("realtime", "function call", { name: item.name });
-          this.shadow.push({ role: "assistant", content: `(调用工具 ${item.name}: ${item.arguments ?? ""})` });
+          this.shadow.push({ role: "assistant", content: A.shadowToolCall(item.name ?? "", item.arguments ?? "") });
           this.functionCallCb?.({
             id: item.call_id,
             name: item.name ?? "",
@@ -503,7 +504,7 @@ export class RealtimeBackend implements RealtimeConversationBackend {
         type: "conversation.item.create",
         item: { type: "function_call_output", call_id: id, output },
       });
-      this.shadow.push({ role: "user", content: `[工具结果] ${output}` });
+      this.shadow.push({ role: "user", content: A.shadowToolResult(output) });
     });
   }
 
@@ -604,7 +605,7 @@ export class RealtimeBackend implements RealtimeConversationBackend {
     const content = text.trim();
     if (!content) return;
     this.queueResponse({
-      instructions: `逐字播报以下内容，不要改写、不要增减任何字：「${content}」`,
+      instructions: A.speakVerbatim(content),
       reasoning: { effort: "minimal" },
     });
   }

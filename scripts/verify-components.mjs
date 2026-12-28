@@ -37,6 +37,7 @@ import { normalizeUserConfig, cwdSlug, resolveUserLabel } from "../dist/rva-conf
 import { LANG, langFromTag } from "../dist/i18n/index.js";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { execFileSync } from "node:child_process";
 import { rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -2719,6 +2720,33 @@ async function bootCascading() {
   try { await pi.setModel("stepfun/step-5"); } catch (e) { rejected = /任务进行中/.test(e.message); }
   pi.dispose();
   ok("PiAgentBridge.setModel:任务进行中拒绝切换", rejected);
+}
+
+{
+  // 英文版:语言在 import 时定下来,所以另起一个进程取英文的提示词和工具描述。
+  const code = `
+    const [c, l, r, t, a, u] = await Promise.all(["config", "voice/live-instructions", "voice/realtime-instructions", "agent/task-runner", "i18n/assistant", "i18n/index"]
+      .map((m) => import(process.argv[1] + m + ".js")));
+    const snap = { status: "running", label: "L", startedAt: Date.now() - 65000, lastAction: "edit", filesChanged: 2 };
+    const phrases = Object.values(a.A).map((v) => typeof v !== "function" ? v
+      : v === a.A.statusLines ? v({ label: "L", elapsed: "E", lastAction: "A", filesChanged: 2 }) : v("X", "Y"));
+    console.log(JSON.stringify({ lang: u.LANG, asr: c.ASR_LANG, sys: c.SYSTEM_PROMPT, live: l.LIVE_INSTRUCTIONS, rt: r.REALTIME_INSTRUCTIONS,
+      tools: r.REALTIME_TOOLS, task: t.delegatedTaskPrompt("Run the tests", "/tmp/demo", "earlier words"), taskBare: t.delegatedTaskPrompt("Run the tests", "/tmp/demo"),
+      block: t.buildStatusInstruction(snap), phrases }));`;
+  const dist = new URL("../dist/", import.meta.url).href;
+  const e = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", code, dist],
+    { env: { ...process.env, RVA_LANG: "en" }, encoding: "utf8" }));
+  ok("英文版:提示词、工具描述、短文字都没有中文", e.lang === "en" && e.asr === "en" && !/[\u4e00-\u9fff]/.test(JSON.stringify(e)));
+  ok("英文版:理解层协议标记不变", e.sys.includes("[[AGENT: ") && e.block.includes("[[CANCEL]]") && e.block.includes("1 min 5 s"));
+  ok("英文版:Live 三个 policy 标题和欠委派约束都在",
+    ["Backchannel policy:", "Interruption policy:", "Delegation policy:", "Delegate to the backend when:", "Do not delegate when:"].every((h) => e.live.includes(h))
+    && e.live.includes("may be out of date") && e.live.includes("never present an old result from memory"));
+  ok("英文版:Realtime 能力边界、静音规则和四个工具名都在",
+    e.rt.includes("You yourself have no internet access") && e.rt.includes("wait_for_user")
+    && JSON.stringify(e.tools.map((t) => t.name)) === JSON.stringify(REALTIME_TOOLS.map((t) => t.name)));
+  ok("英文版:委派 prompt 头部钉目录,任务原话缀尾,无背景时不渲染背景段",
+    e.task.startsWith("Working directory: /tmp/demo.") && e.task.endsWith("## Task\nRun the tests")
+    && e.task.includes("earlier words") && !e.taskBare.includes("## Conversation background"));
 }
 
 console.log(`\n==== ${pass} passed, ${fail} failed ====`);

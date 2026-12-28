@@ -212,7 +212,7 @@ VAD 参数(环境变量):
     reasoningDesc: "后台 Agent(Pi/Claude)的任务思考深度,low 最快 → max 最深",
     language: "语言 / Language",
     languageAuto: "自动",
-    languageDesc: "界面语言,自动 = 跟随系统;下次启动 rva 生效。助手说什么语言不受它影响",
+    languageDesc: "界面语言,也是助手默认说的语言;自动 = 跟随系统;下次启动 rva 生效",
 
     keysTitle: "API Key",
     keysDesc: "语音层 / OpenAI / Claude 的 key,保存到 ~/.rva/keys.env(shell 环境变量优先)",

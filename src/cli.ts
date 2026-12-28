@@ -77,7 +77,8 @@ import { runDoctor } from "./doctor.js";
 import { loadKeysFile } from "./rva-keys.js";
 import { loadRealtimeApiKey, mapToRealtimeEffort, AEC_SAMPLE_RATE, SAMPLE_RATE } from "./config.js";
 import { errMsg } from "./errors.js";
-import { T } from "./i18n/index.js";
+import { A } from "./i18n/assistant.js";
+import { LANG, T } from "./i18n/index.js";
 
 // ── Realtime 装配常量:instructions + 工具定义见 src/voice/realtime-instructions.ts ──
 
@@ -85,7 +86,7 @@ import { T } from "./i18n/index.js";
 const TOOL_RESULT_BUDGET = 2000;
 const truncateForModel = (text: string): string =>
   text.length > TOOL_RESULT_BUDGET
-    ? text.slice(0, TOOL_RESULT_BUDGET) + "…(已截断,完整内容在本地屏幕)"
+    ? text.slice(0, TOOL_RESULT_BUDGET) + A.truncatedForModel
     : text;
 
 // ── Live 装配常量(prompt 拆分官方原则) ──────────
@@ -117,12 +118,14 @@ const CTRL_C_INTERVAL = 500;
 
 
 /** 开始反馈固定话术(一句话确认,不经理解层 LLM、不二段)。 */
-const TASK_START_PHRASE = "好的,已开始,随时可以问我进度。";
+const TASK_START_PHRASE = A.taskStarted;
 /** 任务失败固定话术(三后端共用;详情已由事件流上屏)。 */
-const TASK_FAILED_PHRASE = "任务出错了,屏幕上有详细信息。";
+const TASK_FAILED_PHRASE = A.taskFailed;
 
 /** 会话压缩器提示词(Summarizer = step-3.7-flash,一模型多用)。 */
-const COMPACT_PROMPT = `你是会话压缩器。把下面的对话历史压缩成一段简洁的中文摘要,保留:用户的关键意图、已完成/进行中的任务及结果要点、重要的名字、数字、约定和偏好。直接输出摘要正文,不要客套。`;
+const COMPACT_PROMPT = LANG === "zh"
+  ? `你是会话压缩器。把下面的对话历史压缩成一段简洁的中文摘要,保留:用户的关键意图、已完成/进行中的任务及结果要点、重要的名字、数字、约定和偏好。直接输出摘要正文,不要客套。`
+  : `You compress conversations. Condense the conversation below into one concise summary in English. Keep the user’s key intentions, tasks that are finished or in progress and the main points of their results, and important names, numbers, agreements and preferences. Output only the summary, with no pleasantries.`;
 
 interface CliArgs {
   /** 子命令(setup = 配置向导;doctor = 环境检查;null = 正常启动)。 */
@@ -427,7 +430,7 @@ function summarizeTaskResult(ctx: AppContext, finalText: string): Promise<string
 
 /** 无文本/失败任务收尾时记进时间线的事件行(理解层据此知道任务已收尾)。 */
 function taskResultEvent(result: TaskResult): string {
-  return result.status === "failed" ? "(后台任务失败)" : "(后台任务完成,无文本回复)";
+  return result.status === "failed" ? A.eventTaskFailed : A.eventTaskDoneNoText;
 }
 
 async function handleTaskComplete(ctx: AppContext, result: TaskResult): Promise<void> {
@@ -439,14 +442,14 @@ async function handleTaskComplete(ctx: AppContext, result: TaskResult): Promise<
   const lv = liveConv(ctx);
   if (lv) {
     if (result.status === "done" && result.finalText) {
-      ctx.timeline.pushEvent("(后台任务完成)", { silent: true });
+      ctx.timeline.pushEvent(A.eventTaskDone, { silent: true });
       const speech = await summarizeTaskResult(ctx, result.finalText);
       if (gen !== ctx.clearGeneration) return;
       // 长度防线:摘要失败回退原文时可能超 500 token 被整条拒(LIVE_COMMENTARY_
       // CHAR_BUDGET 注释);截断保结果必达,完整内容在屏幕。
       lv.sendCommentary(
         speech.length > LIVE_COMMENTARY_CHAR_BUDGET
-          ? speech.slice(0, LIVE_COMMENTARY_CHAR_BUDGET) + "…(已截断,完整内容在屏幕)"
+          ? speech.slice(0, LIVE_COMMENTARY_CHAR_BUDGET) + A.truncatedOnScreen
           : speech,
         null,
       );
@@ -455,7 +458,7 @@ async function handleTaskComplete(ctx: AppContext, result: TaskResult): Promise<
       lv.sendCommentary(TASK_FAILED_PHRASE, null);
     } else {
       ctx.timeline.pushEvent(taskResultEvent(result), { silent: true });
-      lv.sendCommentary("后台任务已完成。", null);
+      lv.sendCommentary(A.taskDone, null);
     }
     if (gen !== ctx.clearGeneration) return;
     ctx.render();
@@ -466,16 +469,14 @@ async function handleTaskComplete(ctx: AppContext, result: TaskResult): Promise<
   const rt = realtimeConv(ctx);
   if (rt) {
     if (result.status === "done" && result.finalText) {
-      ctx.timeline.pushEvent("(后台任务完成)", { silent: true });
-      rt.injectSystemEvent(
-        `[系统事件] 后台任务已完成。任务结果(可能截断):${truncateForModel(result.finalText)}\n请用简短口语向用户汇报结果要点。`,
-      );
+      ctx.timeline.pushEvent(A.eventTaskDone, { silent: true });
+      rt.injectSystemEvent(A.systemTaskDone(truncateForModel(result.finalText)));
     } else if (result.status === "failed") {
       ctx.timeline.pushEvent(taskResultEvent(result), { silent: true });
       await rt.speak(TASK_FAILED_PHRASE);
     } else {
       ctx.timeline.pushEvent(taskResultEvent(result), { silent: true });
-      rt.injectSystemEvent("[系统事件] 后台任务已完成(无文本回复)。简短告知用户即可。");
+      rt.injectSystemEvent(A.systemTaskDoneNoText);
     }
     if (gen !== ctx.clearGeneration) return;
     ctx.render();
@@ -811,7 +812,7 @@ function wireLiveTranscript(ctx: AppContext, lv: LiveConversationBackend): void 
       // 未流式渲染(抑制尾巴等)的 done 由 message_end 懒建块补显,同样带标签。
       ctx.conversationStream.handleEvent({ type: "message_end", fullText: chunk.done }, "transcript");
       ctx.timeline.pushAssistant(chunk.done, { silent: true });
-      if (chunk.cancelled) ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
+      if (chunk.cancelled) ctx.timeline.pushEvent(A.eventInterrupted, { display: T.cli.eventInterrupted });
     }
     ctx.render();
   });
@@ -835,11 +836,11 @@ function wireLiveDelegation(ctx: AppContext, lv: LiveConversationBackend): void 
     const task = taskText.trim();
     if (!task) {
       // 组装失败兜底:空文本经 instructions 告知模型向用户确认。
-      lv.sendInstructions("刚才的委派没有取到任务内容(用户语音转写不完整)。请向用户说明,并确认要执行的任务。");
+      lv.sendInstructions(A.liveEmptyDelegation);
       return;
     }
     if (!startDelegatedTask(ctx, task, delegatedTaskPrompt(task, process.cwd(), contextText))) {
-      lv.sendInstructions("用户提出了新任务,但上一个任务还在运行,新任务未启动。请向用户说明一次只能执行一个任务,可建议先等完成或明确取消。");
+      lv.sendInstructions(A.liveTaskBusy);
     }
   });
 }
@@ -860,7 +861,7 @@ function runLiveTextInput(ctx: AppContext, text: string): void {
   noteLiveActivity(ctx);
   void lv.submitTextInput(text);
   if (!startDelegatedTask(ctx, text, delegatedTaskPrompt(text))) {
-    lv.sendInstructions("用户刚通过键盘提交了新任务,但上一个任务还在运行,未启动。请向用户说明。");
+    lv.sendInstructions(A.liveTypedTaskBusy);
   }
 }
 
@@ -890,7 +891,7 @@ function checkLiveGuardrails(ctx: AppContext): void {
     ctx.conversationStream.addAgent(
       T.cli.liveIdle,
     );
-    void speakReply(ctx, "会话空闲中,持续计费中,每小时约三美元。不用时请退出,或按 Esc 后改用键盘。");
+    void speakReply(ctx, A.liveIdle);
     ctx.render();
   }
   if (
@@ -901,7 +902,7 @@ function checkLiveGuardrails(ctx: AppContext): void {
     ctx.conversationStream.addAgent(
       T.cli.liveLong(liveSessionWarnMinutes),
     );
-    void speakReply(ctx, `这个语音会话已经超过 ${liveSessionWarnMinutes} 分钟了,一直在计费。不需要语音时记得退出。`);
+    void speakReply(ctx, A.liveLong(liveSessionWarnMinutes));
     ctx.render();
   }
 }
@@ -977,7 +978,7 @@ function interceptSlash(ctx: AppContext, text: string): boolean {
  */
 function startDelegatedTask(ctx: AppContext, label: string, prompt: string): boolean {
   if (!ctx.taskRunner.start(label, prompt)) return false;
-  ctx.timeline.pushEvent(`(已将任务转交编码助手:${label})`, { display: T.cli.eventDelegated(label) });
+  ctx.timeline.pushEvent(A.eventDelegated(label), { display: T.cli.eventDelegated(label) });
   ctx.render();
   return true;
 }
@@ -1030,7 +1031,7 @@ function wireRealtimeTranscript(ctx: AppContext, rt: RealtimeConversationBackend
       //(主路径之外的两条泄漏)。
       if (ctx.announceInterrupted) {
         ctx.announceInterrupted = false;
-        ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
+        ctx.timeline.pushEvent(A.eventInterrupted, { display: T.cli.eventInterrupted });
       }
       return;
     }
@@ -1050,7 +1051,7 @@ function wireRealtimeTranscript(ctx: AppContext, rt: RealtimeConversationBackend
         // 到下一个无关 response 头上。
         if (ctx.announceInterrupted) {
           ctx.announceInterrupted = false;
-          ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
+          ctx.timeline.pushEvent(A.eventInterrupted, { display: T.cli.eventInterrupted });
         }
         if (id === activeStreamId) activeStreamId = null;
         ctx.render();
@@ -1067,7 +1068,7 @@ function wireRealtimeTranscript(ctx: AppContext, rt: RealtimeConversationBackend
       //(实测断网后只有半句、没有注记;Live 装配层本就按 cancelled 补)。
       if (ctx.announceInterrupted || chunk.cancelled) {
         ctx.announceInterrupted = false;
-        ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
+        ctx.timeline.pushEvent(A.eventInterrupted, { display: T.cli.eventInterrupted });
       }
       if (id === activeStreamId) activeStreamId = null;
       rendered.delete(id); // done 即终结:防 responseId 累积慢泄漏
@@ -1089,7 +1090,7 @@ function wireRealtimeTools(ctx: AppContext, rt: RealtimeConversationBackend): vo
       case "delegate_task": {
         const task = typeof args.task === "string" ? args.task.trim() : "";
         if (!task) {
-          rt.sendFunctionResult(call.id, "参数缺失:task 为空。请向用户确认任务内容。");
+          rt.sendFunctionResult(call.id, A.toolTaskMissing);
           rt.requestResponse();
           return;
         }
@@ -1099,8 +1100,8 @@ function wireRealtimeTools(ctx: AppContext, rt: RealtimeConversationBackend): vo
         rt.sendFunctionResult(
           call.id,
           started
-            ? "任务已启动,正在后台执行。请用一句话向用户确认。"
-            : "已有任务在运行,新任务未启动。请向用户说明。",
+            ? A.toolTaskStarted
+            : A.toolTaskBusy,
         );
         rt.requestResponse();
         return;
@@ -1109,7 +1110,7 @@ function wireRealtimeTools(ctx: AppContext, rt: RealtimeConversationBackend): vo
         const cancelled = ctx.taskRunner.abort();
         rt.sendFunctionResult(
           call.id,
-          cancelled ? "任务已取消。请向用户确认。" : "当前没有正在运行的任务。请向用户说明。",
+          cancelled ? A.toolCancelled : A.toolNothingToCancel,
         );
         rt.requestResponse();
         return;
@@ -1121,8 +1122,8 @@ function wireRealtimeTools(ctx: AppContext, rt: RealtimeConversationBackend): vo
         rt.sendFunctionResult(
           call.id,
           snap
-            ? `后台任务运行中(本轮实时数据,唯一权威):\n${taskStatusLines(snap)}规则:回答运行时长只用上面的值;用户明确要求取消→调 cancel_task;不要默认取消任务。`
-            : "当前没有后台任务在运行。",
+            ? A.toolStatus(taskStatusLines(snap))
+            : A.toolNoTask,
         );
         rt.requestResponse();
         return;
@@ -1131,13 +1132,13 @@ function wireRealtimeTools(ctx: AppContext, rt: RealtimeConversationBackend): vo
         // 官方空操作工具:模型判断这轮不是对它说的(背景声/旁人对话),补上 output
         // 让 function_call 成对,但不 requestResponse——本轮到此为止,不出声。
         // 可见事件行:屏幕上那句"你:"没有回应时,用户知道是被判为非对话。
-        rt.sendFunctionResult(call.id, "已保持安静。");
-        ctx.timeline.pushEvent("(未回应:判断不是对助手说的)", { display: T.cli.eventNotAddressed });
+        rt.sendFunctionResult(call.id, A.toolSilent);
+        ctx.timeline.pushEvent(A.eventNotAddressed, { display: T.cli.eventNotAddressed });
         ctx.render();
         return;
       }
       default:
-        rt.sendFunctionResult(call.id, `未知工具:${call.name}`);
+        rt.sendFunctionResult(call.id, A.toolUnknown(call.name));
         rt.requestResponse();
     }
   });
@@ -1221,8 +1222,8 @@ async function understandAndRecord(ctx: AppContext, text: string): Promise<strin
       ctx.timeline.pushUser(text);
       const cancelled = ctx.taskRunner.abort();
       const reply = cancelled
-        ? "已取消当前任务。"
-        : "现在没有正在运行的任务。";
+        ? A.taskCancelled
+        : A.noTaskRunning;
       ctx.timeline.pushAssistant(reply);
       ctx.render();
       return reply;
@@ -1234,7 +1235,7 @@ async function understandAndRecord(ctx: AppContext, text: string): Promise<strin
       ctx.timeline.pushUser(text);
       if (!startDelegatedTask(ctx, result.text, result.text)) {
         // 单任务限制(Step-Realtime-CLI registerTask 同款):拒绝并提示,不撞 bridge 单 prompt。
-        const reply = "上一个任务还在跑。想先停掉它,说“取消任务”或按 Esc。";
+        const reply = A.taskStillRunning;
         ctx.timeline.pushAssistant(reply);
         ctx.render();
         return reply;
@@ -1253,8 +1254,7 @@ async function understandAndRecord(ctx: AppContext, text: string): Promise<strin
       // 理解层出错 + 后台任务在跑:降级直送会撞单任务限制,改为提示
       // (错误本身仍上屏,排障信息不丢)。
       ctx.timeline.pushUser(text);
-      const reply =
-        "理解层出错,而且后台有任务在跑;等任务完成,或说“取消任务”先停掉。";
+      const reply = A.understandingFailedBusy;
       ctx.timeline.pushAssistant(reply);
       ctx.conversationStream.handleEvent({
         type: "error",
@@ -1265,7 +1265,7 @@ async function understandAndRecord(ctx: AppContext, text: string): Promise<strin
     }
     // 理解层出错(空闲):降级直送 Agent(不阻塞用户)。
     ctx.timeline.pushUser(text);
-    ctx.timeline.pushEvent(`(理解层出错,输入直送编码助手)`, { silent: true });
+    ctx.timeline.pushEvent(A.eventUnderstandingFailed, { silent: true });
     ctx.conversationStream.handleEvent({ type: "error", message: T.cli.understandingErrorDirect(msg) });
     ctx.render();
     if (!ctx.taskRunner.start(text, text)) return null;
@@ -1355,7 +1355,7 @@ function createRealtimeConversation(ctx: AppContext): RealtimeConversationBacken
     // 已生成完、只剩本地播放尾巴:转写早已落账,立即补(否则标志挂到下一条回复)。
     if (rt.state === "speaking" || rt.state === "thinking") {
       if (rt.generating) ctx.announceInterrupted = true;
-      else ctx.timeline.pushEvent("(播报被打断)", { display: T.cli.eventInterrupted });
+      else ctx.timeline.pushEvent(A.eventInterrupted, { display: T.cli.eventInterrupted });
     }
   });
   wireStateAndErrors(ctx, rt);
@@ -1918,7 +1918,7 @@ async function main(): Promise<void> {
     // /clear 先清时间线、后台再收尾任务:/clear 之前启动的任务的取消不得写进新时间线。
     onInterrupted: (snap) => {
       if (snap.startedAt < ctx.lastClearAt) return;
-      ctx.timeline.pushEvent(`(后台任务已取消,没有结果:${snap.label})`, { silent: true });
+      ctx.timeline.pushEvent(A.eventTaskCancelled(snap.label), { silent: true });
     },
   });
 
@@ -1943,7 +1943,7 @@ async function main(): Promise<void> {
     path: sessionPath,
     summarize: async (old) => {
       const text = old
-        .map((m) => `${m.role === "user" ? "用户" : "RVA"}: ${m.content}`)
+        .map((m) => `${m.role === "user" ? A.transcriptUser : "RVA"}: ${m.content}`)
         .join("\n");
       return chat(text, ctx.config.apiKey, {
         model: ctx.config.llmModel,

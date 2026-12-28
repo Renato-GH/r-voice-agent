@@ -214,7 +214,7 @@ Examples:
     reasoningDesc: "How much the agent (Pi/Claude) thinks about a task, from low (fastest) to max (deepest)",
     language: "Language / 语言",
     languageAuto: "auto",
-    languageDesc: "Interface language; auto follows the system. Applies the next time rva starts. The assistant's spoken language is separate",
+    languageDesc: "Language of the interface, and the one the assistant speaks by default; auto follows the system. Applies the next time rva starts",
 
     keysTitle: "API keys",
     keysDesc: "StepFun, OpenAI and Claude keys, saved in ~/.rva/keys.env (shell environment variables win)",

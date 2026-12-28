@@ -20,6 +20,8 @@
 import type { AgentBridge, AgentEvent } from "./agent-bridge.js";
 import { voiceLog } from "../logging/voice-log.js";
 import { errMsg } from "../errors.js";
+import { A } from "../i18n/assistant.js";
+import { LANG } from "../i18n/index.js";
 
 /**
  * 委派任务执行 prompt:①头部钉定工作目录(任务文本是无路径的语音原话,claude 对「创建一个文件」自选了 ~/smoke.txt
@@ -31,6 +33,7 @@ import { errMsg } from "../errors.js";
  * 可导出纯函数,组件级可断言(头部钉 cwd / 原话缀尾不被改写)。
  */
 export function delegatedTaskPrompt(task: string, cwd = process.cwd(), context = ""): string {
+  if (LANG !== "zh") return delegatedTaskPromptEn(task, cwd, context.trim());
   const background = context.trim()
     ? `\n## 对话背景(此前用户说过的话,非当前任务;澄清类任务的原始请求可能在此)\n${context.trim()}\n`
     : "";
@@ -43,6 +46,23 @@ ${background}
 结果会由语音助手转述给用户:先给关键事实和结论,再说任务当前状态和下一步;口语可转述,不要大段表格或代码。查资料类任务注明信息日期或来源。动作只在确认成功后才说已完成;结果不确定时如实说明还需要核实什么。
 
 ## 任务
+${task}`;
+}
+
+/** delegatedTaskPrompt 的英文版,四段结构相同。 */
+function delegatedTaskPromptEn(task: string, cwd: string, context: string): string {
+  const background = context
+    ? `\n## Conversation background (what the user said earlier, not the current task; if the task is a clarification, the original request may be here)\n${context}\n`
+    : "";
+  return `Working directory: ${cwd}. Unless the user explicitly names another path, do all file operations inside this directory.
+
+## Voice conversation context
+The task below was transcribed from speech. It may contain wrong words, filler, unfinished sentences or later corrections. Use the latest context to work out what the user really means. If a key detail is unclear, ask first instead of guessing.
+${background}
+## Reporting back
+A voice assistant will relay your result to the user. Give the key facts and conclusions first, then the current state of the task and the next step. Write so that it can be spoken, without large tables or blocks of code. For research tasks, give the date or source of the information. Say something is done only after you have confirmed that it succeeded; if the result is uncertain, say plainly what still needs to be checked.
+
+## Task
 ${task}`;
 }
 
@@ -276,6 +296,17 @@ export function stripLeadingToolResult(text: string, toolSummary: string): strin
  * 过期时长、防默认取消。
  */
 export function buildStatusInstruction(snap: TaskSnapshot): string {
+  if (LANG !== "zh") {
+    return (
+      `# Background task status (live data for this turn, the only source of truth)\n` +
+      `A coding task is running in the background (the user has already been told that it started):\n` +
+      taskStatusLines(snap) +
+      `Rules: for how long it has been running, use only the “Elapsed” value above and ignore any duration you gave earlier ` +
+      `(it is out of date). If the user asks about progress, answer out loud from the status above and do not hand it to the coding agent. ` +
+      `If the user clearly says to stop, cancel or not do it, output only [[CANCEL]]. For unrelated small talk, answer normally. ` +
+      `Never cancel the task by default.`
+    );
+  }
   return (
     `# 后台任务状态(本轮实时数据,唯一权威)\n` +
     `当前有一个编码任务在后台运行(用户已被告知"已开始"):\n` +
@@ -294,18 +325,13 @@ export function buildStatusInstruction(snap: TaskSnapshot): string {
  */
 export function taskStatusLines(snap: TaskSnapshot): string {
   const elapsedSec = Math.max(0, Math.floor((Date.now() - snap.startedAt) / 1000));
-  return (
-    `- 任务:${snap.label}\n` +
-    `- 已运行:${formatElapsed(elapsedSec)}\n` +
-    `- 最近动作:${snap.lastAction}\n` +
-    `- 文件改动数:${snap.filesChanged}\n`
-  );
+  return A.statusLines({ ...snap, elapsed: formatElapsed(elapsedSec) });
 }
 
 /** 秒数 → "X 分 Y 秒" 口语格式(Step-Realtime-CLI formatElapsed 同款)。 */
 export function formatElapsed(totalSec: number): string {
-  if (totalSec < 60) return `${totalSec} 秒`;
+  if (totalSec < 60) return A.elapsedSec(totalSec);
   const min = Math.floor(totalSec / 60);
   const rem = totalSec % 60;
-  return rem === 0 ? `${min} 分钟` : `${min} 分 ${rem} 秒`;
+  return rem === 0 ? A.elapsedMin(min) : A.elapsedMinSec(min, rem);
 }
