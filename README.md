@@ -6,9 +6,9 @@ R-Voice Agent (`rva`) is a terminal app for talking to a coding agent. You speak
 
 It is for developers who are comfortable with a terminal and bring their own API keys. The interface is in English and Simplified Chinese, and the assistant speaks the interface language by default. You can ask it to switch to another language, but task summaries and a few fixed phrases stay in the interface language.
 
-The English prompts have not been tested against the live APIs yet. If the assistant behaves oddly in English, please open an issue.
+The English prompts have only had a quick test in text mode with the `cascading` backend. Voice input and output, `realtime` and `live` have not been tested in English yet. If the assistant behaves oddly in English, please open an issue.
 
-<!-- Screenshot: add an image of the terminal UI here, e.g. docs/screenshot.png -->
+![RVA in the terminal: Pi adds a function and runs the tests](docs/images/screenshot.png)
 
 ## Features
 
