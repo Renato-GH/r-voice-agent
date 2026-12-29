@@ -215,8 +215,9 @@ export class ClaudeAgentBridge implements AgentBridge {
       ...(this.sessionId ? { resume: this.sessionId } : {}),
       // effort 单一来源:不传 Options.effort(flag 层覆盖 CLI flag,实测
       // 2026-09-10)——初始档位在建连后经 applyFlagSettings 应用。
-      // 自动接受编辑类工具操作,避免交互式权限弹窗阻塞(语音场景无人值守)。
-      permissionMode: "acceptEdits",
+      // 语音场景无人值守,没有人逐条确认:由 Claude Code 的安全检查判断每个操作放不放行。
+      // 不用 acceptEdits:SDK 0.3.347 起它会拒绝带中文、`$`、换行的命令(没有 canUseTool 可问)。
+      permissionMode: "auto",
       // 拿到流式文本增量,实现非盲盒实时显示。
       includePartialMessages: true,
     };
@@ -407,6 +408,12 @@ export class ClaudeAgentBridge implements AgentBridge {
           // errors[] 常为空,回落 result 文本(如 "Not logged in")——否则只能报笼统错误。
           const m = msg as { errors?: string[]; result?: string };
           const errMsg = m.errors?.[0] || m.result?.trim() || T.agent.claudeFailed;
+          // auto 模式的安全检查没跑成(端点不支持 / 请求失败):操作一条都没执行。原文让人「换权限模式」,
+          // RVA 没有这个选项,换成能照做的说法。
+          if (errMsg.includes("[auto_mode_unchecked]")) {
+            voiceLog("claude", "auto_mode_unchecked", { message: errMsg });
+            return [{ type: "error", message: T.agent.claudeUnchecked }];
+          }
           return [{ type: "error", message: errMsg }];
         }
         // 兜底:认证失败时 SDK 偶发 is_error=false 但 result 文本为登录提示,

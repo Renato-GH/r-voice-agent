@@ -2245,6 +2245,16 @@ async function bootCascading() {
   ok("Claude:staleTurns>0 时认证失败 api_retry 仍关连接并给当前轮 error",
     closed && bridge.convo === null && bridge.staleTurns === 0 && got.length === 1 && got[0].type === "error");
 }
+{
+  // auto 模式安全检查没跑成:给能照做的提示,不透传「换权限模式」原文;其他错误照旧透传
+  const bridge = new ClaudeAgentBridge({ cwd: "/tmp" });
+  const map = (text) => bridge.mapClaudeEvent({ type: "result", is_error: true, errors: [text] });
+  const unchecked = map("Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, try again or use another permission mode. [auto_mode_unchecked]");
+  const other = map("boom");
+  ok("Claude:安全检查没完成 → error 换成可操作的提示,其他错误原样",
+    unchecked.length === 1 && unchecked[0].type === "error" && !/permission mode/.test(unchecked[0].message) && /Pi/.test(unchecked[0].message) &&
+    other.length === 1 && other[0].message === "boom");
+}
 
 // ── 打断语义 / 断线收尾 / 握手接管 ──
 {

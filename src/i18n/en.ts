@@ -334,6 +334,7 @@ Examples:
     claudeDisconnected: "Connection to Claude lost",
     claudeEnded: "Connection to Claude closed",
     claudeFailed: "Claude failed",
+    claudeUnchecked: "Claude's safety check did not finish, so some actions did not run. Try again. If it keeps happening, use another endpoint or switch to Pi",
     modelSwitchBusy: "A task is running. Switch models when it is done",
     noSuchModel: (ref: string) => `No such model: ${ref}`,
     modelFormat: (ref: string) => `Models are written as provider/id: ${ref}`,

@@ -331,6 +331,7 @@ VAD 参数(环境变量):
     claudeDisconnected: "Claude 连接中断",
     claudeEnded: "Claude 连接已结束",
     claudeFailed: "Claude 执行出错",
+    claudeUnchecked: "Claude 的安全检查没有完成,有操作没执行。可以再试一次;一直这样就换端点,或改用 Pi",
     modelSwitchBusy: "任务进行中,等完成后再切换模型",
     noSuchModel: (ref) => `没有这个模型:${ref}`,
     modelFormat: (ref) => `模型格式应为 provider/id:${ref}`,

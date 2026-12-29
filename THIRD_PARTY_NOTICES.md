@@ -48,7 +48,7 @@ The following files are copied or adapted from it:
 
 | Package | Version | License | Copyright |
 |---|---|---|---|
-| [`@anthropic-ai/claude-agent-sdk`](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) | 0.3.329 | **Proprietary, see below** | © Anthropic PBC. All rights reserved. |
+| [`@anthropic-ai/claude-agent-sdk`](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) | 0.3.358 | **Proprietary, see below** | © Anthropic PBC. All rights reserved. |
 | [`@earendil-works/pi-coding-agent`](https://github.com/earendil-works/pi) | 1.12.0 | MIT | Copyright (c) 2026 Earendil Inc. |
 | [`@earendil-works/pi-tui`](https://github.com/earendil-works/pi) | 1.12.0 | MIT | Copyright (c) 2026 Earendil Inc. |
 | [`avr-vad`](https://github.com/agentvoiceresponse/avr-vad) | 1.0.10 | MIT | Copyright (c) 2025 Agent Voice Response |

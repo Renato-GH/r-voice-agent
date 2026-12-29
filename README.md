@@ -133,7 +133,7 @@ If you deploy or build on this in the EU: the open-source exemption in [Article 
 
 ## Known limitations
 
-- **The agent can change files without asking.** Claude Code runs with file edits accepted automatically. Pi runs commands with your user permissions and does not ask before each one. Use it in projects under version control.
+- **The agent can change files without asking.** Claude Code runs in its auto permission mode: its built-in safety check decides on each action, and nobody is asked. A command that your task names is treated as your request, so it can commit, push or force-push. With a third-party endpoint, each check is an extra request to that endpoint. Pi runs commands with your user permissions and does not ask before each one. Use it in projects under version control.
 - Speech recognition mistakes can turn into wrong instructions.
 - `--no-aec` has no echo cancellation. Without headphones, the app hears and interrupts itself.
 - On macOS 27, the system may stop the background Chrome after about 30 seconds. Allow Google Chrome in System Settings → General → Login Items & Extensions, then turn `/voice` off and on.
