@@ -24,7 +24,7 @@ import { LIVE_INSTRUCTIONS } from "../dist/voice/live-instructions.js";
 import { REALTIME_INSTRUCTIONS, REALTIME_TOOLS } from "../dist/voice/realtime-instructions.js";
 import { readVersion, TitlePane } from "../dist/ui/title-pane.js";
 import { loadApiKey, parseEnvFile, SYSTEM_PROMPT, LLM_MODEL } from "../dist/config.js";
-import { applyKeys, upsertEnvText, saveKeys } from "../dist/rva-keys.js";
+import { applyKeys, applyStepfunKeyFile, upsertEnvText, saveKeys } from "../dist/rva-keys.js";
 import { PI_MODELS_TEMPLATE, PI_SETTINGS_TEMPLATE, listPiModels, splitPiModelRef } from "../dist/agent/pi-home.js";
 import { chat, LlmTimeoutError } from "../dist/voice/stepfun/llm.js";
 import { transcribe } from "../dist/voice/stepfun/asr.js";
@@ -38,7 +38,8 @@ import { LANG, langFromTag } from "../dist/i18n/index.js";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { execFileSync } from "node:child_process";
-import { rmSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -1964,11 +1965,15 @@ rmSync(dir, { recursive: true, force: true });
     normalizeUserConfig({ llmModel: "" }).llmModel === "step-3.7-flash");
   ok("llmModel 已存旧值 step-5-preview 无感迁移到 step-5",
     normalizeUserConfig({ llmModel: "step-5-preview" }).llmModel === "step-5");
-  // 自定义 Stepfun 音色:老配置缺字段补 4 个初始克隆音色;显式 [] 保留;去空白去重。
+  // 自定义 Stepfun 音色:缺字段为空;去空白去重。
   ok("customVoices 缺字段默认为空 / [] 保留 / 去重去空",
     normalizeUserConfig({}).customVoices.length === 0 &&
     normalizeUserConfig({ customVoices: [] }).customVoices.length === 0 &&
     JSON.stringify(normalizeUserConfig({ customVoices: [" a ", "a", "", 3, "b"] }).customVoices) === '["a","b"]');
+  ok("aboutUser / stepfunKeyFile:缺字段为空,换行并成空格,非字符串忽略",
+    normalizeUserConfig({}).aboutUser === "" && normalizeUserConfig({}).stepfunKeyFile === "" &&
+    normalizeUserConfig({ aboutUser: " a\n b " }).aboutUser === "a b" && normalizeUserConfig({ aboutUser: 3 }).aboutUser === "" &&
+    normalizeUserConfig({ stepfunKeyFile: " ~/x.env " }).stepfunKeyFile === "~/x.env");
   // 理解层提示词含 ASR 技术词纠错表(Pi/Claude/e2e 实测误识别)。
   ok("理解层提示词含技术词纠错表", ["→ Pi", "→ Claude", "→ e2e", "→ README"].every((t) => SYSTEM_PROMPT.includes(t)));
   // 能力边界(后台能联网)+ 实时信息 / 明确要求转交两条规则,修低档拒绝转交查新闻。
@@ -2744,8 +2749,30 @@ async function bootCascading() {
       tools: r.REALTIME_TOOLS, task: t.delegatedTaskPrompt("Run the tests", "/tmp/demo", "earlier words"), taskBare: t.delegatedTaskPrompt("Run the tests", "/tmp/demo"),
       block: t.buildStatusInstruction(snap), phrases }));`;
   const dist = new URL("../dist/", import.meta.url).href;
-  const e = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", code, dist],
-    { env: { ...process.env, RVA_LANG: "en" }, encoding: "utf8" }));
+  // HOME 指到临时目录:不受本机 ~/.rva/config.json 影响。
+  const home = mkdtempSync(join(tmpdir(), "rva-home-"));
+  const inHome = (lang) => JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", code, dist],
+    { env: { ...process.env, HOME: home, RVA_LANG: lang }, encoding: "utf8" }));
+  const e = inHome("en");
+  const z = inHome("zh");
+  mkdirSync(join(home, ".rva"));
+  writeFileSync(join(home, ".rva", "config.json"), JSON.stringify({ aboutUser: " Lives in\n Rome. " }));
+  const e2 = inHome("en");
+  const z2 = inHome("zh");
+  ok("aboutUser 接在三条线路提示词的用户介绍后面,没填时提示词不变", ["sys", "live", "rt"].every((k) =>
+    e2[k] === e[k].replace("The user normally speaks English.", "The user normally speaks English. Lives in Rome.") && e2[k] !== e[k]
+    && z2[k] === z[k].replace("用户平时说简体中文。", "用户平时说简体中文。Lives in Rome.") && z2[k] !== z[k]));
+
+  // stepfunKeyFile:只取 STEPFUN_RVA_KEY 一个变量;已有值时不读;文件不存在按没有处理。
+  const keyFile = join(home, "keys");
+  writeFileSync(keyFile, 'export STEPFUN_RVA_KEY="k1"\nOPENAI_API_KEY=o\n');
+  const env1 = {};
+  const env2 = { STEPFUN_RVA_KEY: "shell" };
+  const env3 = {};
+  const used = [await applyStepfunKeyFile(env1, keyFile), await applyStepfunKeyFile(env2, keyFile), await applyStepfunKeyFile(env3, join(home, "none"))];
+  ok("stepfunKeyFile:只取一个变量 / 已有值不覆盖 / 文件不存在不报错",
+    JSON.stringify([env1, env2, env3, used]) === JSON.stringify([{ STEPFUN_RVA_KEY: "k1" }, { STEPFUN_RVA_KEY: "shell" }, {}, [true, false, false]]));
+  rmSync(home, { recursive: true, force: true });
   ok("英文版:提示词、工具描述、短文字都没有中文", e.lang === "en" && e.asr === "en" && !/[\u4e00-\u9fff]/.test(JSON.stringify(e)));
   ok("英文版:理解层协议标记不变", e.sys.includes("[[AGENT: ") && e.block.includes("[[CANCEL]]") && e.block.includes("1 min 5 s"));
   ok("英文版:Live 三个 policy 标题和欠委派约束都在",

@@ -22,6 +22,7 @@ import {
   LIVE_SESSION_WARN_MINUTES,
   TTS_VOICE,
 } from "./config.js";
+import { normalizeAboutUser } from "./about-user.js";
 import { DEFAULT_USER_LABELS, T, type LangSetting } from "./i18n/index.js";
 import { RVA_USER_CONFIG_DIR, RVA_USER_CONFIG_PATH } from "./rva-paths.js";
 
@@ -148,6 +149,10 @@ export interface RvaUserConfig {
   agentLabel: string;
   /** 界面语言(auto = 跟随系统;下次启动生效,环境变量 RVA_LANG 优先)。 */
   language: LangSetting;
+  /** 关于用户的一两句话,写进系统提示词(手改 config.json;见 about-user.ts)。 */
+  aboutUser: string;
+  /** 另一个 .env 文件的路径:环境变量和 keys.env 都没有 Stepfun key 时,从里面读这一个变量(手改 config.json)。 */
+  stepfunKeyFile: string;
 }
 
 /**
@@ -177,6 +182,8 @@ export const DEFAULT_USER_CONFIG: RvaUserConfig = {
   userLabel: T.labels.you,
   agentLabel: "RVA",
   language: "auto",
+  aboutUser: "",
+  stepfunKeyFile: "",
 };
 
 /**
@@ -274,7 +281,7 @@ export function normalizeUserConfig(partial: Partial<RvaUserConfig>): RvaUserCon
         ? partial.liveSessionWarnMinutes
         : DEFAULT_USER_CONFIG.liveSessionWarnMinutes,
     voice: typeof partial.voice === "string" && partial.voice.length > 0 ? partial.voice : DEFAULT_USER_CONFIG.voice,
-    // 字段缺失(老配置)用初始候选;显式写 [] 表示不要自定义音色,保留。
+    // 去空白、去重;字段缺失为空。
     customVoices: Array.isArray(partial.customVoices)
       ? [...new Set(partial.customVoices.filter((v): v is string => typeof v === "string" && v.trim().length > 0).map((v) => v.trim()))]
       : [...DEFAULT_USER_CONFIG.customVoices],
@@ -308,6 +315,8 @@ export function normalizeUserConfig(partial: Partial<RvaUserConfig>): RvaUserCon
         ? partial.agentLabel
         : DEFAULT_USER_CONFIG.agentLabel,
     language: partial.language === "en" || partial.language === "zh" ? partial.language : DEFAULT_USER_CONFIG.language,
+    aboutUser: normalizeAboutUser(partial.aboutUser),
+    stepfunKeyFile: typeof partial.stepfunKeyFile === "string" ? partial.stepfunKeyFile.trim() : DEFAULT_USER_CONFIG.stepfunKeyFile,
   };
 }
 

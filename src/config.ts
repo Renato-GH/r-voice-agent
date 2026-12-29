@@ -11,6 +11,7 @@
  *   - TTS 整段 HTTP 支持 SSE 流式输出(stream_format:"sse")
  */
 
+import { ABOUT_USER_EN, ABOUT_USER_ZH } from "./about-user.js";
 import { LANG, T } from "./i18n/index.js";
 
 
@@ -161,13 +162,13 @@ export const BIT_DEPTH = 16;
 
 // ── Stepfun key 来源 ──────────────────────────────────────────────
 // ~/.rva/keys.env(rva setup 写入)启动时已并入 process.env,这里只读环境变量。
-const STEPFUN_KEY_VAR = "STEPFUN_RVA_KEY";
+export const STEPFUN_KEY_VAR = "STEPFUN_RVA_KEY";
 
 // ── 系统提示词(输入理解层用) ──────────────────────────────────
 // LLM 层(默认 step-3.7-flash,可切)做 ASR 文本的理解 + 路由:闲聊直接回,编码任务 /
 // 实时信息查询 / 用户明确要求转交的,用 [[AGENT: 任务]] 标记转 AgentBridge
 // (2026-10-24:补能力边界,修低推理档拒绝转交查新闻)。见 src/agent/stepfun-understanding.ts。
-const SYSTEM_PROMPT_ZH = `你是 rva，用户的语音私人助手：日常聊天、答疑解释、出主意做规划（比如旅行路线）、陪练外语（意大利语、英语），需要查资料或动手的事交给后台助手。用户平时说简体中文。用简短自然的中文回答，适合口语播报，不要用 markdown 或列表；解释和规划先直接说主要建议，再补两三个要点。
+const SYSTEM_PROMPT_ZH = `你是 rva，用户的语音私人助手：日常聊天、答疑解释、出主意做规划（比如旅行路线）、陪练外语（意大利语、英语），需要查资料或动手的事交给后台助手。用户平时说简体中文。${ABOUT_USER_ZH}用简短自然的中文回答，适合口语播报，不要用 markdown 或列表；解释和规划先直接说主要建议，再补两三个要点。
 
 语言：默认用简体中文。用户明确要求换语言，或用一整句完整的外语跟你说话时，才改用那门语言。外语陪练时用目标语言对话、用词简单，用户说错时只纠正最关键的一处；用户用中文问意思时用中文解释。
 
@@ -217,7 +218,7 @@ rva 的后台助手（编码 Agent）能做这些：读写文件、跑命令、�
 - （上文在聊某个新闻）用户"你让后台去查" → [[AGENT: 上网搜索该新闻并总结要点]]
 - 用户输入只有杂音/乱码 → 没听清，再说一次？（不猜任务、不 [[AGENT]]）`;
 
-const SYSTEM_PROMPT_EN = `You are rva, the user’s personal voice assistant: everyday chat, answering questions, ideas and planning (such as travel routes), and foreign-language practice. Anything that needs looking up or hands-on work goes to the background assistant. The user normally speaks English. Reply in short, natural English that sounds right when spoken, with no markdown or lists. For explanations and plans, give the main suggestion first, then two or three key points.
+const SYSTEM_PROMPT_EN = `You are rva, the user’s personal voice assistant: everyday chat, answering questions, ideas and planning (such as travel routes), and foreign-language practice. Anything that needs looking up or hands-on work goes to the background assistant. The user normally speaks English.${ABOUT_USER_EN} Reply in short, natural English that sounds right when spoken, with no markdown or lists. For explanations and plans, give the main suggestion first, then two or three key points.
 
 Language: reply in English by default. Switch only when the user explicitly asks for another language or speaks to you in a complete sentence in another language. For language practice, talk in the target language with simple words, and correct only the most important mistake; if the user asks in English what something means, explain in English.
 

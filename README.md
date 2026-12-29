@@ -103,6 +103,11 @@ Settings are stored in `~/.rva/config.json`. To use your own cloned StepFun voic
 "customVoices": ["your-voice-id"]
 ```
 
+Two more optional settings can only be edited in that file:
+
+- `"aboutUser"`: a sentence or two about you, such as where you live. It is added to the assistant's instructions.
+- `"stepfunKeyFile"`: the path of another `.env` file. If the StepFun key is not set elsewhere, rva reads only `STEPFUN_RVA_KEY` from it.
+
 In noisy or quiet rooms, tune `cascading` with the environment variables `RVA_VAD_POS_THRESHOLD`, `RVA_VAD_NEG_THRESHOLD`, `RVA_VAD_MIN_SPEECH_FRAMES` and `RVA_VAD_REDEMPTION_FRAMES`. Defaults are listed in `rva --help`.
 
 ## Where your data goes

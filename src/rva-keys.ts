@@ -6,7 +6,8 @@
  * Claude Code 子进程继承 process.env、Pi 的 models.json 用 `$变量名` 引用——四路
  * 都不用再各自认文件。
  *
- * 优先级:shell 已有的环境变量优先,keys.env 只补缺。ANTHROPIC_* 按组处理:shell 里已有 Claude 认证(AUTH_TOKEN
+ * 优先级:shell 已有的环境变量优先,keys.env 只补缺;Stepfun key 还可以来自 config.json 的 stepfunKeyFile(最后才看)。
+ * ANTHROPIC_* 按组处理:shell 里已有 Claude 认证(AUTH_TOKEN
  * 或 API_KEY)就整组用 shell 的;否则清掉 shell 残留的 ANTHROPIC_* 后整组用文件的
  * ——逐变量补缺会把 shell 的 BASE_URL 和文件的 token 拼成一套,请求发错端点。
  *
@@ -15,10 +16,12 @@
  * 这类变量进了 process.env 会改 RVA 自身与子进程的行为。
  */
 
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { parseEnvFile, parseEnvLine } from "./config.js";
+import { STEPFUN_KEY_VAR, parseEnvFile, parseEnvLine } from "./config.js";
 import { RVA_USER_CONFIG_DIR } from "./rva-config.js";
+import { readUserConfigField } from "./rva-paths.js";
 import { T } from "./i18n/index.js";
 
 export const RVA_KEYS_PATH = join(RVA_USER_CONFIG_DIR, "keys.env");
@@ -103,8 +106,32 @@ let claudeGroupFromShell = false;
 /** keys.env 里因不是 key 类变量名而忽略的变量(doctor 提示用)。 */
 let ignoredFromFile: string[] = [];
 
-/** 启动时调用一次:读 keys.env 并入 process.env。文件不存在视为空。 */
+/** Stepfun key 取自 config.json 的 stepfunKeyFile 时,记下配置里写的路径(显示来源用)。 */
+let stepfunKeyFileUsed: string | null = null;
+
+/** 启动时调用一次:读 keys.env 并入 process.env(文件不存在视为空),Stepfun key 仍缺时再看 stepfunKeyFile。 */
 export async function loadKeysFile(): Promise<void> {
+  await mergeKeysFile();
+  const path = readUserConfigField("stepfunKeyFile");
+  if (typeof path === "string" && path.trim() && (await applyStepfunKeyFile(process.env, path.trim()))) {
+    stepfunKeyFileUsed = path.trim();
+  }
+}
+
+/** 从 path(可用 ~/ 开头)只取 Stepfun key 一个变量并入 env,已有值时不读;返回是否采用。 */
+export async function applyStepfunKeyFile(env: NodeJS.ProcessEnv, path: string): Promise<boolean> {
+  if (hasValue(env, STEPFUN_KEY_VAR)) return false;
+  try {
+    const text = await readFile(path.replace(/^~(?=\/)/, homedir()), "utf8");
+    const key = parseEnvFile(text).get(STEPFUN_KEY_VAR);
+    if (key) env[STEPFUN_KEY_VAR] = key;
+    return Boolean(key);
+  } catch {
+    return false; // 读不到:按没有 key 处理,由 doctor / 启动报错提示。
+  }
+}
+
+async function mergeKeysFile(): Promise<void> {
   claudeGroupFromShell = CLAUDE_AUTH_VARS.some((n) => hasValue(process.env, n));
   let text: string;
   try {
@@ -120,17 +147,18 @@ export async function loadKeysFile(): Promise<void> {
 /** keys.env 里被忽略的非 key 变量名(须在 loadKeysFile 之后调用)。 */
 export const ignoredKeyFileVars = (): readonly string[] => ignoredFromFile;
 
-export type KeySource = "keys.env" | "env" | null;
+export type KeySource = "keys.env" | "env" | "stepfunKeyFile" | null;
 
 /** 变量当前生效值的来源(须在 loadKeysFile 之后调用)。 */
 export function keySource(name: string): KeySource {
   if (appliedFromFile.has(name)) return "keys.env";
+  if (name === STEPFUN_KEY_VAR && stepfunKeyFileUsed) return "stepfunKeyFile";
   return hasValue(process.env, name) ? "env" : null;
 }
 
 /** 来源的显示文字。 */
 export const keySourceLabel = (source: NonNullable<KeySource>): string =>
-  source === "env" ? T.keys.sourceEnv : source;
+  source === "env" ? T.keys.sourceEnv : source === "stepfunKeyFile" ? (stepfunKeyFileUsed ?? source) : source;
 
 /**
  * 写进 keys.env 后运行时仍以 shell 为准的变量(须在 loadKeysFile 之后调用)。

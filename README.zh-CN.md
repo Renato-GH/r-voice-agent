@@ -103,6 +103,11 @@ rva doctor                 检查环境和 key
 "customVoices": ["your-voice-id"]
 ```
 
+还有两个可选设置，只能在这个文件里改：
+
+- `"aboutUser"`：关于你的一两句话，比如住在哪里，会写进助手的提示词。
+- `"stepfunKeyFile"`：另一个 `.env` 文件的路径。别处没有设置 StepFun key 时，rva 只从里面读 `STEPFUN_RVA_KEY` 这一个变量。
+
 环境太吵或太安静时，可以用环境变量 `RVA_VAD_POS_THRESHOLD`、`RVA_VAD_NEG_THRESHOLD`、`RVA_VAD_MIN_SPEECH_FRAMES`、`RVA_VAD_REDEMPTION_FRAMES` 调整 `cascading`。默认值见 `rva --help`。
 
 ## 数据去向

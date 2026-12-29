@@ -7,8 +7,7 @@
  * 顺序:RVA_LANG → ~/.rva/config.json 的 language → 系统语言 → 英文。
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { RVA_USER_CONFIG_PATH } from "../rva-paths.js";
+import { readUserConfigField } from "../rva-paths.js";
 import { en, type Messages } from "./en.js";
 import { zh } from "./zh.js";
 
@@ -24,12 +23,8 @@ export function langFromTag(tag: string | undefined | null): Lang | null {
 }
 
 function langFromConfig(): Lang | null {
-  try {
-    const v = (JSON.parse(readFileSync(RVA_USER_CONFIG_PATH, "utf8")) as { language?: unknown }).language;
-    return v === "en" || v === "zh" ? v : null;
-  } catch {
-    return null; // 没有配置文件或内容损坏:跟随系统。
-  }
+  const v = readUserConfigField("language");
+  return v === "en" || v === "zh" ? v : null; // 没有或无效:跟随系统。
 }
 
 /** macOS 看系统语言列表的第一项:终端里的 LANG 常被终端 App 固定成 en_US,不代表用户的选择。 */
