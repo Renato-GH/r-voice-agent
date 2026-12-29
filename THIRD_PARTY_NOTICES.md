@@ -49,10 +49,10 @@ The following files are copied or adapted from it:
 | Package | Version | License | Copyright |
 |---|---|---|---|
 | [`@anthropic-ai/claude-agent-sdk`](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) | 0.3.329 | **Proprietary, see below** | © Anthropic PBC. All rights reserved. |
-| [`@earendil-works/pi-coding-agent`](https://github.com/earendil-works/pi) | 1.5.2 | MIT | Copyright (c) 2026 Earendil Inc. |
-| [`@earendil-works/pi-tui`](https://github.com/earendil-works/pi) | 1.5.2 | MIT | Copyright (c) 2026 Earendil Inc. |
+| [`@earendil-works/pi-coding-agent`](https://github.com/earendil-works/pi) | 1.12.0 | MIT | Copyright (c) 2026 Earendil Inc. |
+| [`@earendil-works/pi-tui`](https://github.com/earendil-works/pi) | 1.12.0 | MIT | Copyright (c) 2026 Earendil Inc. |
 | [`avr-vad`](https://github.com/agentvoiceresponse/avr-vad) | 1.0.10 | MIT | Copyright (c) 2025 Agent Voice Response |
-| [`ws`](https://github.com/websockets/ws) | 8.21.3 | MIT | Copyright (c) 2011 Einar Otto Stangvik; 2013 Arnout Kazemier and contributors; 2016 Luigi Pinca and contributors |
+| [`ws`](https://github.com/websockets/ws) | 8.23.4 | MIT | Copyright (c) 2011 Einar Otto Stangvik; 2013 Arnout Kazemier and contributors; 2016 Luigi Pinca and contributors |
 
 ### Claude Agent SDK is not open source
 
@@ -69,17 +69,17 @@ If you redistribute a build that contains `node_modules`, check those terms firs
 
 | Component | Comes with | License | Copyright |
 |---|---|---|---|
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) (`onnxruntime-node`, `onnxruntime-common`) 1.27.0 | `avr-vad` | MIT | Copyright (c) Microsoft Corporation |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) (`onnxruntime-node`, `onnxruntime-common`) 1.31.1 | `avr-vad` | MIT | Copyright (c) Microsoft Corporation |
 | [Silero VAD](https://github.com/snakers4/silero-vad) models (`silero_vad_v5.onnx`, `silero_vad_legacy.onnx`) | `avr-vad` | MIT | Copyright (c) 2020-present Silero Team |
 
 ## Development dependencies
 
 | Package | Version | License |
 |---|---|---|
-| `typescript` | 7.0.2 | Apache-2.0 |
-| `tsx` | 4.23.13 | MIT |
-| `@types/node` | 24.13.3 | MIT |
-| `@types/ws` | 8.18.1 | MIT |
+| `typescript` | 7.1.2 | Apache-2.0 |
+| `tsx` | 4.23.16 | MIT |
+| `@types/node` | 24.19.5 | MIT |
+| `@types/ws` | 8.18.2 | MIT |
 
 ## Other transitive dependencies
 
