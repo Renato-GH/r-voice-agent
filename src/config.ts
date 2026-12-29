@@ -121,8 +121,8 @@ export function loadRealtimeApiKey(): string | null {
 // ── OpenAI GPT-Live(voiceBackend=live) ────────
 /** WS 端点(不带 query 参数,配置全在首条 session.start)。 */
 export const LIVE_WS_BASE = "wss://api.openai.com/v1/live/sessions";
-/** 默认模型(当前唯一快照;时长计费 $0.05/分钟)。 */
-export const LIVE_MODEL = "gpt-live-1.1";
+/** 默认模型(时长计费:语音 $0.05/分钟,与 1.1 同价;1.2 的视频输入只支持 WebRTC,这里不用)。 */
+export const LIVE_MODEL = "gpt-live-1.2";
 /** 默认音色(与 realtime 共用 marin;Live 另有 38 个专属音色,见 LIVE_VOICES)。 */
 export const LIVE_VOICE = "marin";
 /** Live 成本护栏默认值(分钟):空闲提醒 / 会话时长软上限。 */

@@ -4,8 +4,8 @@ import { LANG } from "../i18n/index.js";
 /**
  * Live session instructions:只留人格 + 委派指引(短,官方原则 <1000 token);
  * 结构 = 官方 live-prompting 模板(Backchannel / Interruption / Delegation policy
- * 三个标题保留英文原样;gpt-live-1.1 用自然语言「Delegate to the backend」描述
- * 转交,取代 gpt-live-1 的 `Generate <|SpawnThinking|>` token 措辞)。定位日常语音助理,编程只是后台能力之一。
+ * 三个标题保留英文原样;gpt-live-1.1 起用自然语言「Delegate to the backend」描述
+ * 转交,1.2 沿用同一模板)。定位日常语音助理,编程只是后台能力之一。
  * 业务规则留 backend(Agent prompt);三工具段/轮次概念整体退役(委派内建)。
  * 保留「斜杠命令仅键盘」边界;空白轮防护简版保留。
  *

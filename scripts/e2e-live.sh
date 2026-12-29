@@ -1,5 +1,5 @@
 #!/bin/bash
-# RVA Live 后端(gpt-live-1.1)端到端验证(真实 OpenAI WS,时长计费!)。
+# RVA Live 后端(gpt-live-1.2)端到端验证(真实 OpenAI WS,时长计费!)。
 # 与 e2e.sh / e2e-rt.sh 独立但共享 ~/.rva 活体与 /tmp/rva-e2e.lock 互斥。
 # 成本控制:Live 按 $0.05/分钟挂钟计费——单场景
 # 会话硬性短小(目标 <60s,全程目标 <10min 用量);文本往返(--text 起步,
@@ -27,7 +27,7 @@ const c=JSON.parse(fs.readFileSync(p,'utf8'));
 c.voiceBackend='live';
 c.mode='text';
 c.aec=true;
-c.liveModel='gpt-live-1.1';
+c.liveModel='gpt-live-1.2';
 c.liveVoice='marin';
 c.agentProvider='pi';
 c.reasoning='low';

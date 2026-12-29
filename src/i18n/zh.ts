@@ -198,7 +198,7 @@ VAD 参数(环境变量):
     modeDesc: "语音:说话交互(需麦克风);文本:打字输入",
     backend: "语音线路",
     backendDesc:
-      "cascading:Stepfun 级联(默认);realtime:OpenAI 实时语音;live:gpt-live-1.1 全双工(两者都需环境变量 RVA_OPENAI_API_KEY,live 按时长计费)",
+      "cascading:Stepfun 级联(默认);realtime:OpenAI 实时语音;live:gpt-live-1.2 全双工(两者都需环境变量 RVA_OPENAI_API_KEY,live 按时长计费)",
     aec: "回声消除 AEC",
     on: "启用",
     off: "禁用",
@@ -232,7 +232,7 @@ VAD 参数(环境变量):
 
     cascadingDesc: "Stepfun 级联:VAD · TTS 音色 · Stepfun 模型",
     realtimeDesc: "OpenAI 实时语音:断句模式 · 音色",
-    liveDesc: "gpt-live-1.1 全双工:音色",
+    liveDesc: "gpt-live-1.2 全双工:音色",
     vad: "VAD 类型",
     vadDesc: "silero:神经网络抗噪(推荐);energy:轻量能量检测",
     ttsVoice: "TTS 音色",
@@ -245,7 +245,7 @@ VAD 参数(环境变量):
     voice: "音色",
     realtimeVoiceDesc: "OpenAI 实时语音音色(默认 marin)",
     liveVoiceDesc:
-      "gpt-live-1.1 音色(默认 marin):realtime 10 个 + Live 专属 38 个(含中/日/韩/西/德/法等语种音色);与 realtime 音色独立",
+      "gpt-live-1.2 音色(默认 marin):realtime 10 个 + Live 专属 38 个(含中/日/韩/西/德/法等语种音色);与 realtime 音色独立",
 
     piModel: "Pi 模型",
     piModelDesc:

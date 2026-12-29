@@ -100,7 +100,7 @@ export function isRvaReasoning(v: unknown): v is RvaReasoning {
 export type RvaMode = "voice" | "text";
 /** VAD 类型。 */
 export type RvaVad = "silero" | "energy";
-/** 语音后端:Cascading(Stepfun 级联) | Realtime(OpenAI speech-to-speech) | Live(gpt-live-1.1 全双工)。 */
+/** 语音后端:Cascading(Stepfun 级联) | Realtime(OpenAI speech-to-speech) | Live(gpt-live-1.2 全双工)。 */
 export type RvaVoiceBackend = "cascading" | "realtime" | "live";
 /** Realtime 服务器 VAD 模式:semantic(语义断句)| server(静音断句)。 */
 export type RvaRealtimeVad = "semantic" | "server";
@@ -234,6 +234,9 @@ export async function saveUserConfig(config: RvaUserConfig): Promise<void> {
   await rename(tmp, RVA_USER_CONFIG_PATH);
 }
 
+/** 以前的 Live 默认模型。 */
+const OLD_LIVE_DEFAULTS: readonly string[] = ["gpt-live-1", "gpt-live-1.1"];
+
 /**
  * 把部分字段合并到默认配置上,并校验枚举值。
  * 非法值回落到默认(防止用户手改 config.json 写坏)。
@@ -261,10 +264,10 @@ export function normalizeUserConfig(partial: Partial<RvaUserConfig>): RvaUserCon
       typeof partial.realtimeVoice === "string" && partial.realtimeVoice.length > 0
         ? partial.realtimeVoice
         : DEFAULT_USER_CONFIG.realtimeVoice,
-    // gpt-live-1 是 1.1 上线前唯一的默认值(setup 不暴露该字段,已存配置里的
-    // 值来自整份默认配置落盘)→ 无感升级到当前默认;prompt 只按 1.1 措辞写。
+    // setup 不暴露该字段,已存配置里的 gpt-live-1 / gpt-live-1.1 都是当时的默认值,
+    // 不是用户选的:换到当前默认。其他手填的模型名原样保留。
     liveModel:
-      typeof partial.liveModel === "string" && partial.liveModel.length > 0 && partial.liveModel !== "gpt-live-1"
+      typeof partial.liveModel === "string" && partial.liveModel.length > 0 && !OLD_LIVE_DEFAULTS.includes(partial.liveModel)
         ? partial.liveModel
         : DEFAULT_USER_CONFIG.liveModel,
     liveVoice:

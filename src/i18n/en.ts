@@ -200,7 +200,7 @@ Examples:
     modeDesc: "voice: talk (needs a microphone); text: type",
     backend: "Voice backend",
     backendDesc:
-      "cascading: StepFun pipeline (default); realtime: OpenAI speech-to-speech; live: gpt-live-1.1 full duplex (both need RVA_OPENAI_API_KEY; live is billed by time)",
+      "cascading: StepFun pipeline (default); realtime: OpenAI speech-to-speech; live: gpt-live-1.2 full duplex (both need RVA_OPENAI_API_KEY; live is billed by time)",
     aec: "Echo cancellation (AEC)",
     on: "on",
     off: "off",
@@ -234,7 +234,7 @@ Examples:
 
     cascadingDesc: "StepFun pipeline: VAD · voice · StepFun model",
     realtimeDesc: "OpenAI speech-to-speech: turn detection · voice",
-    liveDesc: "gpt-live-1.1 full duplex: voice",
+    liveDesc: "gpt-live-1.2 full duplex: voice",
     vad: "Speech detection (VAD)",
     vadDesc: "silero: neural network, copes with noise (recommended); energy: simple loudness check",
     ttsVoice: "Voice",
@@ -248,7 +248,7 @@ Examples:
     voice: "Voice",
     realtimeVoiceDesc: "OpenAI realtime voice (default marin)",
     liveVoiceDesc:
-      "gpt-live-1.1 voice (default marin): the 10 realtime voices plus 38 live-only ones (including Mandarin, Japanese, Korean, Spanish, German and French). Separate from the realtime voice",
+      "gpt-live-1.2 voice (default marin): the 10 realtime voices plus 38 live-only ones (including Mandarin, Japanese, Korean, Spanish, German and French). Separate from the realtime voice",
 
     piModel: "Pi model",
     piModelDesc:

@@ -1146,7 +1146,7 @@ const appendBytes = (sock) =>
 // ── GPT-Live:LiveBackend(组件级,mock WS)──
 // 复用上方 realtime 组的 FakeSocket/PushQueue/FakeAudioDriver/loud/silent 帧;
 // 时长参数经 timings 注入缩短等待(生产常量见 live-backend.ts 文件头)。
-const LV_CFG = { liveModel: "gpt-live-1.1", liveVoice: "marin" };
+const LV_CFG = { liveModel: "gpt-live-1.2", liveVoice: "marin" };
 const LV_TIMINGS = {
   segmentGapMs: 80, delegationSettleMs: 30, delegationSettleMaxMs: 150,
   audioIdleMs: 250, suppressClearMs: 100, bargeRevokeMs: 60, gateTailMs: 150,
@@ -1187,7 +1187,7 @@ const silentAudioDelta = () => Buffer.alloc(2400).toString("base64");
   const start = sock.sent.find((e) => e.type === "session.start");
   ok("session.start 在 ws open 后即发(不等 session.created)", !!start && !!start.event_id);
   const s = start.session;
-  ok("配置包在 session 键下 + 模型/指令", s.model === "gpt-live-1.1" && s.instructions === "live 指令");
+  ok("配置包在 session 键下 + 模型/指令", s.model === "gpt-live-1.2" && s.instructions === "live 指令");
   ok("audio.format 是对象 {type, rate}(非 pcm16 字符串)",
     s.audio.format.type === "audio/pcm" && s.audio.format.rate === 24000);
   ok("音色/delegation/store", s.audio.output.voice === "marin" && s.delegation.type === "client" && s.store === false);
@@ -1453,16 +1453,16 @@ const silentAudioDelta = () => Buffer.alloc(2400).toString("base64");
 }
 {
   // Live prompt 按官方 live-prompting 模板——三个 policy 标题原样保留、
-  // gpt-live-1.1 用自然语言 Delegate 措辞(不再用 SpawnThinking token);后台能力含联网(否则查新闻被拒答)。
-  ok("LIVE_INSTRUCTIONS = 官方 1.1 模板(三 policy 标题 + Delegate 两段,无 SpawnThinking)+ 后台能力含联网",
+  // gpt-live-1.1 起用自然语言 Delegate 措辞(1.2 模板相同,不用 SpawnThinking token);后台能力含联网(否则查新闻被拒答)。
+  ok("LIVE_INSTRUCTIONS = 官方 1.1 / 1.2 模板(三 policy 标题 + Delegate 两段,无 SpawnThinking)+ 后台能力含联网",
     ["Backchannel policy:", "Interruption policy:", "Delegation policy:", "Backend tools:",
       "Delegate to the backend when:", "Do not delegate when:"].every((t) => LIVE_INSTRUCTIONS.includes(t))
     && !LIVE_INSTRUCTIONS.includes("SpawnThinking")
     && LIVE_INSTRUCTIONS.includes("上网搜索") && LIVE_INSTRUCTIONS.includes("用户明确要求交给后台做"));
-  // 已存配置里的旧默认 gpt-live-1 无感升级到 1.1;其它显式值原样保留。
-  ok("liveModel 迁移:gpt-live-1 → gpt-live-1.1,缺省 = 1.1,其它值保留",
-    normalizeUserConfig({ liveModel: "gpt-live-1" }).liveModel === "gpt-live-1.1"
-    && normalizeUserConfig({}).liveModel === "gpt-live-1.1"
+  // 已存配置里的旧默认 gpt-live-1 / 1.1 无感升级到 1.2;其它显式值原样保留。
+  ok("liveModel 迁移:gpt-live-1 / 1.1 → gpt-live-1.2,缺省 = 1.2,其它值保留",
+    ["gpt-live-1", "gpt-live-1.1"].every((m) => normalizeUserConfig({ liveModel: m }).liveModel === "gpt-live-1.2")
+    && normalizeUserConfig({}).liveModel === "gpt-live-1.2"
     && normalizeUserConfig({ liveModel: "gpt-live-9" }).liveModel === "gpt-live-9");
   // realtime 同口径:能力边界 + 联网/明确要求两条触发,工具描述不再只写编码任务。
   const delegateTool = REALTIME_TOOLS.find((t) => t.name === "delegate_task");

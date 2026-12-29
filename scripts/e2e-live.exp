@@ -1,5 +1,5 @@
 #!/usr/bin/expect -f
-# RVA Live 后端(gpt-live-1.1)TUI 端到端验证(真实 OpenAI WS,voiceBackend=live)。
+# RVA Live 后端(gpt-live-1.2)TUI 端到端验证(真实 OpenAI WS,voiceBackend=live)。
 # 一次启动覆盖:WS 握手(voice.log ws open)、底栏 live 模型行 + 秒数累计、
 # 斜杠本地拦截、/effort llm 诚实拒绝、文本→委派全链路(pushUser 原话 →
 # 转交事件 → TaskRunner → 摘要 commentary → 播报转写投影 RVA: 标签)、
@@ -117,7 +117,7 @@ spawn node $repo/bin/rva.js --text
 exec stty rows 40 cols 120 < $spawn_out(slave,name)
 # 底栏:live 模型行(对话层无档位字段)+ Agent 层。
 expect {
-  -re {gpt-live-1\.1} { check "底栏对话层:live 会话模型" 1 }
+  -re {gpt-live-1\.2} { check "底栏对话层:live 会话模型" 1 }
   timeout { check "底栏对话层:live 模型" 0 }
 }
 expect {

@@ -18,7 +18,7 @@ The English prompts have had a quick test in text mode with all three voice back
   |---|---|---|
   | `cascading` (default) | Local voice activity detection → speech recognition → language model → speech synthesis | StepFun |
   | `realtime` | Speech-to-speech with `gpt-realtime-2.1-mini` | OpenAI |
-  | `live` | Full-duplex conversation with `gpt-live-1.1` | OpenAI |
+  | `live` | Full-duplex conversation with `gpt-live-1.2` | OpenAI |
 
 - **Two coding agents**: Claude Code (default) and Pi. Switch at runtime with `/agent`.
 - **Background tasks**: the conversation continues while the agent works. Ask for progress, or cancel by voice or with `Esc`. One task runs at a time.

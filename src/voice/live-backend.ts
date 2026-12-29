@@ -1,5 +1,5 @@
 /**
- * LiveBackend — OpenAI GPT-Live(gpt-live-1.1)全双工 speech-to-speech 后端。
+ * LiveBackend — OpenAI GPT-Live(gpt-live-1.2)全双工 speech-to-speech 后端。
  *
  * 实现 LiveConversationBackend:
  *   - 无轮次概念:音频持续流式上行,模型自主何时说/何时委派

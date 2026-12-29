@@ -18,7 +18,7 @@ R-Voice Agent（命令名 `rva`）是一个在终端里用语音指挥编码 Age
   |---|---|---|
   | `cascading`（默认） | 本地语音检测 → 语音识别 → 语言模型 → 语音合成 | StepFun |
   | `realtime` | `gpt-realtime-2.1-mini` 语音直接对语音 | OpenAI |
-  | `live` | `gpt-live-1.1` 全双工对话 | OpenAI |
+  | `live` | `gpt-live-1.2` 全双工对话 | OpenAI |
 
 - **两种编码 Agent**：Claude Code（默认）和 Pi，运行中用 `/agent` 切换。
 - **后台任务**：Agent 干活时可以继续聊天、问进度，也可以口头或按 `Esc` 取消。同一时间只跑一个任务。
