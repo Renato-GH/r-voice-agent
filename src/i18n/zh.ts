@@ -76,7 +76,7 @@ VAD 参数(环境变量):
     effortLiveUnsupported: "[推理强度] live 后端不支持 LLM 档位(GPT-Live 无此配置)",
     effortSet: (scope, level, note) => `[推理强度] ${scope} → ${level}${note}`,
     effortRealtimeNote: (level) => `(realtime reasoning:${level})`,
-    effortStepfunNote: "(LLM 为 Stepfun,最高 high,按 high 执行)",
+    effortStepfunNote: (model: string) => `(${model} 最高 high,按 high 执行)`,
 
     modelFixed: (agent) =>
       `[模型] ${agent} 的模型由端点配置决定(ANTHROPIC_*),RVA 内不切换。/agent pi 后可用 /model。`,
@@ -205,7 +205,7 @@ VAD 参数(环境变量):
     aecDesc: "三条线路通用。启用 Chrome 回声消除(推荐);禁用降级 sox,可能回声",
     llmReasoning: "对话层推理强度",
     llmReasoningDesc:
-      "cascading 的输入理解 + 汇报摘要;realtime 映射为其推理档位;live 无此参数。Stepfun 仅 low|medium|high(高档自动降级),运行时 /effort 可改",
+      "cascading 的输入理解 + 汇报摘要;realtime 映射为其推理档位;live 无此参数。step-3.7-flash 仅 low|medium|high(高档自动降级),step-5 五档都支持,运行时 /effort 可改",
     agent: "后台 Agent",
     agentDesc: "claude:Claude Code(默认);pi:earendil 编码 Agent。三条线路共用",
     reasoning: "Agent 推理强度",
@@ -241,11 +241,11 @@ VAD 参数(环境变量):
     stepfunModelDesc: "cascading 的输入理解;三条线路的汇报摘要与记忆压缩也用它(默认 step-3.7-flash),重启生效",
     turnDetection: "断句模式",
     turnDetectionDesc:
-      "server:静音断句,播报可打断(默认,文档背书);semantic:语义断句更稳,打断无文档保证(观察中)",
+      "server:静音断句,播报可打断(默认,文档背书);semantic:语义断句更稳,官方支持打断,但实测有时不触发",
     voice: "音色",
     realtimeVoiceDesc: "OpenAI 实时语音音色(默认 marin)",
     liveVoiceDesc:
-      "gpt-live-1.1 音色(默认 marin):realtime 10 个 + Live 专属 21 个(含德/法/日/韩等语种音色);与 realtime 音色独立",
+      "gpt-live-1.1 音色(默认 marin):realtime 10 个 + Live 专属 38 个(含中/日/韩/西/德/法等语种音色);与 realtime 音色独立",
 
     piModel: "Pi 模型",
     piModelDesc:

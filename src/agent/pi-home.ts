@@ -27,12 +27,12 @@ const GLOBAL_PI_DIR = join(homedir(), ".pi", "agent");
 /** 从全局 settings.json 继承的字段(只取模型选择,不带包/扩展/界面设置)。 */
 const INHERITED_SETTINGS = ["defaultProvider", "defaultModel", "defaultThinkingLevel", "enabledModels"] as const;
 
-const stepfunModel = (id: string, name: string, contextWindow: number, maxTokens: number) => ({
+const stepfunModel = (id: string, name: string, contextWindow: number, maxTokens: number, allEfforts = false) => ({
   id,
   name,
   reasoning: true,
-  // Stepfun 只认 low/medium/high,其余档位不发 reasoning 参数。
-  thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null },
+  // step-5 支持到 max;step-3.7-flash 只认 low/medium/high。不支持的档位标 null。
+  thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: allEfforts ? "xhigh" : null, max: allEfforts ? "max" : null },
   input: ["text", "image"],
   contextWindow,
   maxTokens,
@@ -48,7 +48,7 @@ export const PI_MODELS_TEMPLATE = {
       compat: { supportsDeveloperRole: false, maxTokensField: "max_tokens" },
       models: [
         stepfunModel("step-3.7-flash", "Step 3.7 Flash", 262_144, 65_536),
-        stepfunModel("step-5", "Step 5", 1_000_000, 1_000_000),
+        stepfunModel("step-5", "Step 5", 1_000_000, 1_000_000, true),
       ],
     },
   },

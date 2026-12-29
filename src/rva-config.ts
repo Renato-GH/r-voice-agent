@@ -79,7 +79,7 @@ export type RvaVoiceId = string;
  * 各后端映射(见 AgentBridge.setEffort,agent/agent-bridge.ts):
  *   - Claude:effort 直接传(low|medium|high|xhigh|max)
  *   - Pi:thinkingLevel 直接传(两者挡位完全一致)
- *   - Stepfun LLM:仅支持 low|medium|high,xhigh/max 降级到 high
+ *   - Stepfun LLM:step-5 直接传;step-3.7-flash 仅 low|medium|high,xhigh/max 降级到 high
  */
 export type RvaReasoning = "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -137,7 +137,7 @@ export interface RvaUserConfig {
   customVoices: string[];
   /** 后端 Agent 推理强度(Pi thinkingLevel / Claude effort)。 */
   reasoning: RvaReasoning;
-  /** LLM 层推理强度(输入理解 + 汇报摘要;Stepfun 高档自动降 high)。 */
+  /** LLM 层推理强度(输入理解 + 汇报摘要;step-3.7-flash 高档自动降 high)。 */
   llmReasoning: RvaReasoning;
   /** LLM 层 Stepfun 模型(理解路由 + 口语摘要 + 时间线压缩一起切;默认 step-3.7-flash)。 */
   llmModel: string;

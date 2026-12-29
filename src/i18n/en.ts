@@ -74,7 +74,7 @@ Examples:
     effortLiveUnsupported: "[Effort] The live backend has no LLM effort setting",
     effortSet: (scope: string, level: string, note: string) => `[Effort] ${scope} → ${level}${note}`,
     effortRealtimeNote: (level: string) => ` (realtime reasoning: ${level})`,
-    effortStepfunNote: " (the LLM is StepFun, which goes up to high, so high is used)",
+    effortStepfunNote: (model: string) => ` (${model} goes up to high, so high is used)`,
 
     modelFixed: (agent: string) =>
       `[Model] ${agent} takes its model from the endpoint settings (ANTHROPIC_*), so it cannot be changed here. /model works after /agent pi.`,
@@ -207,7 +207,7 @@ Examples:
     aecDesc: "For all backends. On: echo cancellation through Chrome (recommended). Off: uses sox, may echo",
     llmReasoning: "Conversation effort",
     llmReasoningDesc:
-      "cascading: understanding and result summaries; realtime: mapped to its own levels; live: not used. StepFun only has low|medium|high (higher levels use high). Change it while running with /effort",
+      "cascading: understanding and result summaries; realtime: mapped to its own levels; live: not used. step-3.7-flash only has low|medium|high (higher levels use high); step-5 supports all five. Change it while running with /effort",
     agent: "Agent",
     agentDesc: "claude: Claude Code (default); pi: earendil's coding agent. Used by all backends",
     reasoning: "Agent effort",
@@ -244,11 +244,11 @@ Examples:
       "Used by cascading for understanding, and by every backend for result and memory summaries (default step-3.7-flash). Applies after a restart",
     turnDetection: "Turn detection",
     turnDetectionDesc:
-      "server: splits on silence, speech can be interrupted (default, documented); semantic: splits on meaning, steadier, but support for interrupting is not documented (still being evaluated)",
+      "server: splits on silence, speech can be interrupted (default, documented); semantic: splits on meaning, steadier; interrupting is supported but did not always trigger in our tests",
     voice: "Voice",
     realtimeVoiceDesc: "OpenAI realtime voice (default marin)",
     liveVoiceDesc:
-      "gpt-live-1.1 voice (default marin): the 10 realtime voices plus 21 live-only ones (including German, French, Japanese and Korean). Separate from the realtime voice",
+      "gpt-live-1.1 voice (default marin): the 10 realtime voices plus 38 live-only ones (including Mandarin, Japanese, Korean, Spanish, German and French). Separate from the realtime voice",
 
     piModel: "Pi model",
     piModelDesc:

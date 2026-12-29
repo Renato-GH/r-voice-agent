@@ -71,7 +71,7 @@ import {
   type RvaUserConfig,
 } from "./rva-config.js";
 import { existsSync, renameSync } from "node:fs";
-import { chat } from "./voice/stepfun/llm.js";
+import { chat, toStepfunEffort } from "./voice/stepfun/llm.js";
 import { runSetupCommand } from "./ui/setup-menu.js";
 import { runDoctor } from "./doctor.js";
 import { loadKeysFile } from "./rva-keys.js";
@@ -589,7 +589,7 @@ function formatStatus(ctx: AppContext): string {
  *   /effort <level>            → Agent + LLM 同时设(高频路径)
  *   /effort agent <level>      → 只设后端 Agent
  *   /effort llm <level>        → 只设 LLM 层(理解 + 摘要)
- * 档位:Pi/Claude 5 档;Stepfun 仅 low|medium|high,高档自动降 high(回复里明说)。
+ * 档位:Pi/Claude/step-5 5 档;step-3.7-flash 仅 low|medium|high,高档自动降 high(回复里明说)。
  */
 function handleEffortCommand(ctx: AppContext, parts: string[]): void {
   const scopeArg = parts[1];
@@ -628,7 +628,7 @@ function handleEffortCommand(ctx: AppContext, parts: string[]): void {
     }
     ctx.llmEffort = level;
     ctx.understanding?.setEffort?.(level);
-    // Realtime:/effort llm = realtime reasoning 档位(low→minimal … max→xhigh;Stepfun 三档上限提示不适用)。
+    // Realtime:/effort llm = realtime reasoning 档位(low→minimal … max→xhigh;Stepfun 降档提示不适用)。
     realtimeConv(ctx)?.setReasoningEffort(mapToRealtimeEffort(level));
     ctx.footerPane.setConversationEffort(level);
   }
@@ -640,11 +640,11 @@ function handleEffortCommand(ctx: AppContext, parts: string[]): void {
   );
 }
 
-/** /effort 回复的后端差异提示:Stepfun 三档上限;realtime 按映射执行(max→xhigh)。 */
+/** /effort 回复的后端差异提示:所选 Stepfun 模型不支持该档时说明降级;realtime 按映射执行(max→xhigh)。 */
 function effortDowngradeNote(ctx: AppContext, scope: "both" | "agent" | "llm", level: RvaReasoning): string {
   if (scope === "agent") return "";
   if (ctx.isRealtime) return T.cli.effortRealtimeNote(mapToRealtimeEffort(level));
-  return level === "xhigh" || level === "max" ? T.cli.effortStepfunNote : "";
+  return toStepfunEffort(level, ctx.config.llmModel) === level ? "" : T.cli.effortStepfunNote(ctx.config.llmModel);
 }
 
 /**

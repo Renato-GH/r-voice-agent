@@ -38,7 +38,7 @@ export function routeReply(reply: string): UnderstandingResult {
 export interface StepfunUnderstandingOptions {
   apiKey: string;
   model?: string;
-  /** 推理强度(5 档,内部映射到 Stepfun 3 档)。默认 "low"。 */
+  /** 推理强度(5 档,内部按所选模型映射)。默认 "low"。 */
   reasoningEffort?: "low" | "medium" | "high" | "xhigh" | "max";
   /** 对话历史提供器(多轮理解用,可选)。第一版不传=单轮无状态。 */
   history?: () => ReadonlyArray<ChatMessage>;
@@ -50,7 +50,7 @@ export interface StepfunUnderstandingOptions {
 }
 
 export class StepfunUnderstanding implements InputUnderstanding {
-  /** 当前推理强度(可运行时调整,内部映射到 Stepfun 3 档)。 */
+  /** 当前推理强度(可运行时调整,内部按所选模型映射)。 */
   private reasoningEffort: NonNullable<StepfunUnderstandingOptions["reasoningEffort"]>;
 
   constructor(private readonly opts: StepfunUnderstandingOptions) {
@@ -68,7 +68,7 @@ export class StepfunUnderstanding implements InputUnderstanding {
       model: this.opts.model,
       purpose: "understand",
       history: this.opts.history?.(),
-      reasoningEffort: toStepfunEffort(this.reasoningEffort),
+      reasoningEffort: toStepfunEffort(this.reasoningEffort, this.opts.model),
       systemPrompt: statusBlock ? `${SYSTEM_PROMPT}\n\n${statusBlock}` : SYSTEM_PROMPT,
     });
     return routeReply(reply);
@@ -105,7 +105,7 @@ export async function summarizeForSpeech(
     return await chat(text, apiKey, {
       model: opts.model,
       purpose: "speechSummary",
-      reasoningEffort: toStepfunEffort(opts.reasoningEffort ?? "low"),
+      reasoningEffort: toStepfunEffort(opts.reasoningEffort ?? "low", opts.model),
       systemPrompt: SPEECH_SUMMARY_PROMPT,
     });
   } catch {

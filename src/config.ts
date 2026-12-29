@@ -48,7 +48,7 @@ export const STEPFUN_STALL_TIMEOUT_MS = {
   tts: 15_000,
 } as const;
 // Step Plan 套餐自带的 7 个音色(逐个 POST /audio/speech 实测全 200)。
-// 文档列 36 个是全量,套餐仅含以下 7 个,其余系统音色返回 400 voice_id_invalid。
+// 官方 TTS 指南的系统音色表也是这 7 个;其他系统音色返回 400 voice_id_invalid。
 // /system_voices 端点 404 不存在,故在此硬编码列表。克隆音色 ID 在套餐端点同样
 // 可用,由用户写进 ~/.rva/config.json 的 customVoices(默认为空)。
 export const AVAILABLE_TTS_VOICES = [
@@ -123,20 +123,22 @@ export function loadRealtimeApiKey(): string | null {
 export const LIVE_WS_BASE = "wss://api.openai.com/v1/live/sessions";
 /** 默认模型(当前唯一快照;时长计费 $0.05/分钟)。 */
 export const LIVE_MODEL = "gpt-live-1.1";
-/** 默认音色(与 realtime 共用 marin;Live 另有 21 个专属音色,见 LIVE_VOICES)。 */
+/** 默认音色(与 realtime 共用 marin;Live 另有 38 个专属音色,见 LIVE_VOICES)。 */
 export const LIVE_VOICE = "marin";
 /** Live 成本护栏默认值(分钟):空闲提醒 / 会话时长软上限。 */
 export const LIVE_IDLE_WARN_MINUTES = 10;
 export const LIVE_SESSION_WARN_MINUTES = 60;
 /**
- * Live 可选音色:realtime 10 个 + Live 专属 21 个(首批 12 个;
- * 2026-10-16 官方新增德/法/印地/日/韩 9 个 natural voices,live-conversations#voice-options)。
+ * Live 可选音色:realtime 10 个 + Live 专属 38 个(官方 live-conversations#voice-options;
+ * 2026-12-29 补齐阿/西/普通话/土等 17 个,逐个建会话实测可用)。
  */
 export const LIVE_VOICES = [
   ...REALTIME_VOICES,
   "quartz", "ripple", "vesper", "willow", "stone", "gleam",
   "meridian", "bossa", "tempo", "beacon", "delta", "cinder",
   "nuri", "juni", "flitz", "brise", "sillage", "nira", "harema", "shida", "noeul",
+  "pearl", "halo", "aabha", "yomna", "nader", "calandria", "compas", "hornero", "luciernaga",
+  "destello", "senda", "lino", "sandeul", "bailin", "tanyang", "yaz", "orkun",
 ] as const;
 
 // ── 音频参数(全链路 24kHz) ──────────────────────────────────────────
@@ -282,7 +284,7 @@ export interface RvaConfig {
   llmModel: string;
   /**
    * LLM 推理强度(与用户配置 RvaReasoning 对齐,5 档)。
-   * Stepfun 仅支持 low|medium|high,llm.ts 在调用时把 xhigh/max 降级到 high。
+   * step-5 五档直接传;step-3.7-flash 仅 low|medium|high,llm.ts 在调用时把 xhigh/max 降级到 high。
    */
   reasoningEffort: "low" | "medium" | "high" | "xhigh" | "max";
   /** TTS 音色。 */

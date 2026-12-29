@@ -20,8 +20,8 @@ export interface ChatMessage {
   content: string;
 }
 
-/** Stepfun 支持的推理强度(仅 3 档)。 */
-export type StepfunReasoning = "low" | "medium" | "high";
+/** Stepfun 支持的推理强度(step-5 五档;step-3.7-flash 只有 low/medium/high)。 */
+export type StepfunReasoning = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface ChatOptions {
   model?: string;
@@ -52,14 +52,13 @@ export class LlmTimeoutError extends Error {
 }
 
 /**
- * 把 RVA 5 档推理强度映射到 Stepfun 3 档(xhigh/max → high)。
- * Stepfun 不支持 xhigh/max,降级到 high。
+ * 把 RVA 5 档推理强度映射到所选 Stepfun 模型支持的档位。
+ * step-5 五档全支持,原样传;其他模型收到 xhigh/max 会返回 400,降级到 high
+ * (2026-12-29 实测,与官方 reasoning 文档一致)。
  */
-export function toStepfunEffort(
-  level: "low" | "medium" | "high" | "xhigh" | "max",
-): StepfunReasoning {
-  if (level === "low" || level === "medium" || level === "high") return level;
-  return "high";
+export function toStepfunEffort(level: StepfunReasoning, model: string = LLM_MODEL): StepfunReasoning {
+  if (model === "step-5") return level;
+  return level === "xhigh" || level === "max" ? "high" : level;
 }
 
 /**

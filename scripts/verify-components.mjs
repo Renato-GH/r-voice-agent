@@ -26,7 +26,7 @@ import { readVersion, TitlePane } from "../dist/ui/title-pane.js";
 import { loadApiKey, parseEnvFile, SYSTEM_PROMPT, LLM_MODEL } from "../dist/config.js";
 import { applyKeys, applyStepfunKeyFile, upsertEnvText, saveKeys } from "../dist/rva-keys.js";
 import { PI_MODELS_TEMPLATE, PI_SETTINGS_TEMPLATE, listPiModels, splitPiModelRef } from "../dist/agent/pi-home.js";
-import { chat, LlmTimeoutError } from "../dist/voice/stepfun/llm.js";
+import { chat, LlmTimeoutError, toStepfunEffort } from "../dist/voice/stepfun/llm.js";
 import { transcribe } from "../dist/voice/stepfun/asr.js";
 import { speakStream } from "../dist/voice/stepfun/tts.js";
 import { needsVerbatimDelivery, ClaudeAgentBridge } from "../dist/agent/claude-agent-bridge.js";
@@ -1996,8 +1996,8 @@ rmSync(dir, { recursive: true, force: true });
   ok("/clear 描述如实(双清 + 不可撤销,不再写「清空对话流」)",
     /RVA 记忆.*Agent 会话/.test(RVA_SLASH_COMMANDS.find((c) => c.name === "clear").description) &&
     RVA_SLASH_COMMANDS.some((c) => c.name === "status"));
-  ok("Live 音色 = realtime 10 + 专属 21(含默认 marin;2026-10-16 新增 9 个语种音色)",
-    LIVE_VOICES.length === 31 && REALTIME_VOICES.every((v) => LIVE_VOICES.includes(v)) && LIVE_VOICES.includes("cinder") && LIVE_VOICES.includes("noeul"));
+  ok("Live 音色 = realtime 10 + 专属 38(含默认 marin,无重复)",
+    LIVE_VOICES.length === 48 && new Set(LIVE_VOICES).size === 48 && LIVE_VOICES.includes("bailin") && REALTIME_VOICES.every((v) => LIVE_VOICES.includes(v)) && LIVE_VOICES.includes("cinder") && LIVE_VOICES.includes("noeul"));
 }
 
 // ── CascadingBackend 状态机 / AEC 采集 / 卡住超时 ──
@@ -2698,6 +2698,12 @@ async function bootCascading() {
   ok("Pi 模板:key 引用 $STEPFUN_RVA_KEY,默认模型在模板里",
     stepfun.apiKey === "$STEPFUN_RVA_KEY" && PI_SETTINGS_TEMPLATE.defaultProvider === "stepfun" &&
     stepfun.models.some((m) => m.id === PI_SETTINGS_TEMPLATE.defaultModel));
+  const efforts = (id) => stepfun.models.find((m) => m.id === id).thinkingLevelMap;
+  ok("Stepfun 推理档位:step-5 五档原样传,step-3.7-flash 的 xhigh/max 降到 high",
+    ["low", "medium", "high", "xhigh", "max"].every((l) => toStepfunEffort(l, "step-5") === l) &&
+    toStepfunEffort("max", "step-3.7-flash") === "high" && toStepfunEffort("xhigh") === "high" &&
+    toStepfunEffort("medium", "step-3.7-flash") === "medium" &&
+    efforts("step-5").max === "max" && efforts("step-3.7-flash").max === null);
 }
 
 {
